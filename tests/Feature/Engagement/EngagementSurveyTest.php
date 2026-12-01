@@ -10,7 +10,10 @@ use App\Models\Engagement\EngagementElement;
 use App\Models\Engagement\EngagementResponse;
 use App\Models\Engagement\EngagementStatement;
 use App\Models\User;
+use App\Support\Engagement\EngagementReport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class EngagementSurveyTest extends TestCase
@@ -173,6 +176,66 @@ class EngagementSurveyTest extends TestCase
                 ->where('breakdown', null));
     }
 
+    public function test_a_client_survey_goes_out_as_an_excel_questionnaire_and_its_form_responses_import_back()
+    {
+        $this->actingAs($this->userWithRole());
+        $leadership = EngagementElement::where('name', 'Leadership')->firstOrFail();
+        [$first, $second] = $leadership->statements()->where('reverse_scored', false)->orderBy('sort_order')->limit(2)->get()->all();
+        $overall = EngagementStatement::whereNull('engagement_element_id')->where('reverse_scored', false)->firstOrFail();
+        $campaign = EngagementCampaign::create(['name' => 'Acme 2027', 'status' => 'closed', 'min_group_size' => 5, 'headcount' => 40]);
+        $campaign->syncStatements([$overall->id, $second->id, $first->id]);
+
+        $download = $this->get(route('engagement.campaigns.questionnaire', $campaign))->assertOk();
+        $path = tempnam(sys_get_temp_dir(), 'q').'.xlsx';
+        file_put_contents($path, $download->streamedContent());
+        $book = IOFactory::load($path);
+        $this->assertSame("Q2. {$second->text}", $book->getSheetByName('Responses')?->getCell('F1')->getValue());
+        $this->assertSame($overall->text, $book->getSheetByName('Questionnaire')?->getCell('C8')->getValue());
+
+        // A Google Forms export: Q-prefixed title, a grid row, plain title; labels or numbers; extra columns ignored.
+        $csv = [['Timestamp', 'Department', 'Gender', 'Age', 'Years of service', "Q1. {$first->text}", "Leadership [{$second->text}]", $overall->text, 'Any comments?']];
+        foreach (range(0, 11) as $i) {
+            $rating = $i % 4 + 1;
+            $csv[] = ['2026/12/01', $i < 6 ? 'Finance' : 'Ops', 'Female', '25 - 34', '4', EngagementAnswer::RATINGS[$rating], $rating, $rating, $i === 0 ? 'More training please' : ''];
+        }
+        $csv[] = ['2026/12/01', 'Ops', 'Male', '30', '1', 'Maybe', '', '3', ''];
+        $csv[] = ['', '', '', '', '', '', '', '', ''];
+        $file = fn () => UploadedFile::fake()->createWithContent('responses.csv', implode("\n", array_map(fn ($row) => implode(',', array_map(fn ($cell) => '"'.$cell.'"', $row)), $csv)));
+
+        $this->post(route('engagement.campaigns.import', $campaign), ['file' => $file()])
+            ->assertInertiaFlash('import', ['imported' => 12, 'skipped' => [['row' => 14, 'errors' => ['Q1 "Maybe" is not one of the answers.', 'Q2 is not answered.']]]]);
+        $this->post(route('engagement.campaigns.import', $campaign), ['file' => $file()]);
+        $this->assertSame(12, $campaign->responses()->count(), 'Importing again replaces the earlier import.');
+        $this->assertDatabaseHas('engagement_responses', ['employee_id' => null, 'department_name' => 'Finance', 'gender' => 'female', 'age_band' => '25-34', 'tenure_band' => '3-5', 'comment' => 'More training please']);
+
+        $this->post(route('engagement.campaigns.import', $campaign), ['file' => UploadedFile::fake()->createWithContent('x.csv', "Department\nOps")])
+            ->assertSessionHasErrors('file');
+
+        // Leadership ratings move exactly with the overall statement: impact 1, and its two statements agree (alpha 1).
+        $this->get(route('engagement.campaigns.show', [$campaign, 'by' => 'department']))
+            ->assertInertia(fn ($page) => $page
+                ->where('summary.respondents', 12)
+                ->where('summary.response_rate', 0.3)
+                ->where('summary.elements.0.impact', 1)
+                ->where('summary.elements.0.reliability', 1)
+                ->where('summary.concerns.0.name', 'Leadership')
+                ->where('summary.comments', ['More training please'])
+                ->where('breakdown.rows', fn ($rows) => collect($rows)->pluck('label')->all() === ['Finance', 'Ops']));
+
+        $this->get(route('engagement.campaigns.report', $campaign))->assertOk()->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_correlation_and_cronbach_alpha()
+    {
+        $this->assertEqualsWithDelta(1.0, EngagementReport::correlation([1, 2, 3], [2, 4, 6]), 1e-9);
+        $this->assertEqualsWithDelta(-1.0, EngagementReport::correlation([1, 2, 3], [3, 2, 1]), 1e-9);
+        $this->assertNull(EngagementReport::correlation([1, 1, 1], [1, 2, 3]));
+        $this->assertEqualsWithDelta(1.0, EngagementReport::cronbachAlpha([[1, 2, 3, 4], [1, 2, 3, 4]]), 1e-9);
+        // Items that disagree completely cancel out: totals never vary.
+        $this->assertNull(EngagementReport::cronbachAlpha([[1, 2, 3, 4], [4, 3, 2, 1]]));
+        $this->assertNull(EngagementReport::cronbachAlpha([[1, 2, 3]]));
+    }
+
     public function test_employees_cannot_manage_campaigns_or_see_results()
     {
         $campaign = $this->openCampaign();
@@ -183,6 +246,8 @@ class EngagementSurveyTest extends TestCase
         $this->get(route('engagement.statements.index'))->assertForbidden();
         $this->post(route('engagement.campaigns.store'), ['name' => 'X', 'status' => 'open', 'min_group_size' => 5])->assertForbidden();
         $this->delete(route('engagement.campaigns.destroy', $campaign))->assertForbidden();
+        $this->post(route('engagement.campaigns.import', $campaign))->assertForbidden();
+        $this->get(route('engagement.campaigns.report', $campaign))->assertForbidden();
         $this->assertModelExists($campaign);
     }
 

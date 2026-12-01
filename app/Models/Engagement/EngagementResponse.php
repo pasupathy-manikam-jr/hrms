@@ -17,14 +17,18 @@ use Illuminate\Support\Facades\DB;
  *
  * @property int $id
  * @property int $engagement_campaign_id
- * @property int $employee_id
+ * @property int|null $employee_id null when imported from a survey run outside HRMS
+ * @property string|null $comment
  */
-#[Fillable(['engagement_campaign_id', 'employee_id', 'branch_id', 'department_id', 'designation_id', 'gender', 'age_band', 'tenure_band'])]
+#[Fillable(['engagement_campaign_id', 'employee_id', 'branch_id', 'department_id', 'department_name', 'designation_id', 'gender', 'age_band', 'tenure_band', 'comment'])]
 class EngagementResponse extends Model
 {
     public const AGE_BANDS = ['<25', '25-34', '35-44', '45-54', '55+'];
 
     public const TENURE_BANDS = ['<1', '1-2', '3-5', '6-10', '10+'];
+
+    /** Band column => [upper bounds (exclusive) in whole years, one fewer than the bands; the bands]. */
+    private const BANDS = ['age_band' => [[25, 35, 45, 55], self::AGE_BANDS], 'tenure_band' => [[1, 3, 6, 11], self::TENURE_BANDS]];
 
     /**
      * @return array<string, mixed>
@@ -37,8 +41,8 @@ class EngagementResponse extends Model
             'department_id' => $employee->department_id,
             'designation_id' => $employee->designation_id,
             'gender' => $employee->gender,
-            'age_band' => self::band($employee->date_of_birth, [25, 35, 45, 55], self::AGE_BANDS),
-            'tenure_band' => self::band($employee->date_of_joining, [1, 3, 6, 11], self::TENURE_BANDS),
+            'age_band' => self::yearsSince($employee->date_of_birth, 'age_band'),
+            'tenure_band' => self::yearsSince($employee->date_of_joining, 'tenure_band'),
         ];
     }
 
@@ -65,17 +69,17 @@ class EngagementResponse extends Model
         });
     }
 
-    /**
-     * @param  list<int>  $limits  upper bounds (exclusive) in whole years, one fewer than $bands
-     * @param  list<string>  $bands
-     */
-    private static function band(?CarbonInterface $since, array $limits, array $bands): ?string
+    private static function yearsSince(?CarbonInterface $since, string $field): ?string
     {
-        if ($since === null) {
-            return null;
-        }
+        return $since === null ? null : self::bandFor($field, (int) $since->diffInYears(now()));
+    }
 
-        $years = (int) $since->diffInYears(now());
+    /**
+     * The age_band or tenure_band a number of whole years falls in.
+     */
+    public static function bandFor(string $field, int $years): string
+    {
+        [$limits, $bands] = self::BANDS[$field];
 
         foreach ($limits as $index => $limit) {
             if ($years < $limit) {

@@ -17,8 +17,9 @@ use Illuminate\Support\Collection;
  * @property string $status
  * @property Carbon|null $closes_on
  * @property int $min_group_size
+ * @property int|null $headcount how many were surveyed, when not our own employees (client surveys)
  */
-#[Fillable(['name', 'description', 'status', 'closes_on', 'min_group_size', 'created_by'])]
+#[Fillable(['name', 'description', 'status', 'closes_on', 'min_group_size', 'headcount', 'created_by'])]
 class EngagementCampaign extends Model
 {
     public const STATUSES = ['draft', 'open', 'closed'];
@@ -28,7 +29,7 @@ class EngagementCampaign extends Model
      */
     protected function casts(): array
     {
-        return ['closes_on' => 'date:Y-m-d', 'min_group_size' => 'integer'];
+        return ['closes_on' => 'date:Y-m-d', 'min_group_size' => 'integer', 'headcount' => 'integer'];
     }
 
     /**

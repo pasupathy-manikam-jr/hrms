@@ -8,15 +8,20 @@ use App\Models\Engagement\EngagementCampaign;
 use App\Models\Engagement\EngagementElement;
 use App\Models\Engagement\EngagementStatement;
 use App\Support\Engagement\EngagementReport;
+use App\Support\Engagement\SurveyWorkbook;
 use App\Support\Push;
 use App\Support\TableQuery;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EngagementCampaignController extends Controller
 {
@@ -57,6 +62,39 @@ class EngagementCampaignController extends Controller
             'breakdown' => $summary['suppressed'] ? null : $report->breakdown($by),
             'elements' => EngagementElement::query()->orderBy('sort_order')->orderBy('id')->get(['id', 'name']),
         ]);
+    }
+
+    /**
+     * The questionnaire as Excel, to build the Google Form / Jotform from.
+     */
+    public function questionnaire(EngagementCampaign $campaign): StreamedResponse
+    {
+        return SurveyWorkbook::questionnaire($campaign);
+    }
+
+    /**
+     * The form's response export: replaces the responses imported before (online answers stay).
+     */
+    public function import(Request $request, EngagementCampaign $campaign): RedirectResponse
+    {
+        $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:10240']]);
+        $result = SurveyWorkbook::import($campaign, $request->file('file'));
+        Inertia::flash('import', $result);
+
+        return $result['skipped'] === []
+            ? $this->done(__(':count responses imported.', ['count' => $result['imported']]))
+            : $this->toast('error', __(':imported imported, :skipped skipped. See the import report.', ['imported' => $result['imported'], 'skipped' => count($result['skipped'])]));
+    }
+
+    /**
+     * The client report as PDF.
+     */
+    public function report(EngagementCampaign $campaign): HttpResponse
+    {
+        $summary = (new EngagementReport($campaign))->summary();
+
+        return Pdf::loadView('engagement.report', ['campaign' => $campaign, 'summary' => $summary])
+            ->download('engagement-report-'.Str::slug($campaign->name).'.pdf');
     }
 
     public function store(Request $request): RedirectResponse
@@ -127,6 +165,7 @@ class EngagementCampaignController extends Controller
             'status' => ['required', Rule::in(EngagementCampaign::STATUSES)],
             'closes_on' => ['nullable', 'date'],
             'min_group_size' => ['required', 'integer', 'min:3', 'max:50'],
+            'headcount' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'statement_ids' => ['required', 'array', 'min:1'],
             'statement_ids.*' => ['integer', 'distinct', Rule::exists('engagement_statements', 'id')->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $current))],
         ], ['statement_ids.required' => __('Pick at least one question.'), 'statement_ids.min' => __('Pick at least one question.')]);

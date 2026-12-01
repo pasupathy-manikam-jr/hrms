@@ -28,6 +28,7 @@ type Campaign = {
     status: 'draft' | 'open' | 'closed';
     closes_on: string | null;
     min_group_size: number;
+    headcount: number | null;
     responses_count: number;
     statements_count: number;
     statements: { id: number }[];
@@ -49,6 +50,7 @@ const blank = {
     status: 'draft' as Campaign['status'],
     closes_on: '',
     min_group_size: 5,
+    headcount: '' as number | '',
     statement_ids: [] as number[],
 };
 
@@ -83,6 +85,7 @@ export default function EngagementCampaigns({
                       status: campaign.status,
                       closes_on: campaign.closes_on ?? '',
                       min_group_size: campaign.min_group_size,
+                      headcount: campaign.headcount ?? '',
                       statement_ids: campaign.statements.map((s) => s.id),
                   }
                 : {
@@ -295,6 +298,31 @@ export default function EngagementCampaigns({
                             }
                         />
                         <InputError message={form.errors.closes_on} />
+                    </div>
+                    <div className="grid gap-2 sm:col-span-2">
+                        <Label htmlFor="campaign-headcount">
+                            {t('Employees surveyed')}
+                        </Label>
+                        <Input
+                            id="campaign-headcount"
+                            type="number"
+                            min={1}
+                            value={form.data.headcount}
+                            onChange={(e) =>
+                                form.setData(
+                                    'headcount',
+                                    e.target.value === ''
+                                        ? ''
+                                        : Number(e.target.value),
+                                )
+                            }
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            {t(
+                                "For a client survey run on Google Forms or Jotform, the client's headcount. Leave blank to use your own employees.",
+                            )}
+                        </p>
+                        <InputError message={form.errors.headcount} />
                     </div>
                     <div className="grid gap-2 sm:col-span-2">
                         <Label htmlFor="campaign-min-group">

@@ -46,11 +46,15 @@ export function ImportButton({
     title,
     action,
     templateHref,
+    templateLabel = 'Download sample template for required format',
+    accept = '.csv,text/csv',
     notes,
 }: {
     title: string;
     action: { url: string; method: 'post' };
     templateHref: Href;
+    templateLabel?: string;
+    accept?: string;
     notes?: ReactNode;
 }) {
     const { t } = useTranslation();
@@ -110,7 +114,7 @@ export function ImportButton({
                             download
                             className="flex items-center justify-between rounded-lg border p-3 text-sm hover:bg-muted/50"
                         >
-                            {t('Download sample template for required format')}
+                            {t(templateLabel)}
                             <span className="flex size-8 items-center justify-center rounded-md border text-primary">
                                 <Download className="size-4" />
                             </span>
@@ -124,7 +128,7 @@ export function ImportButton({
                             <Input
                                 id="import-file"
                                 type="file"
-                                accept=".csv,text/csv"
+                                accept={accept}
                                 required
                                 onChange={(e) =>
                                     form.setData(

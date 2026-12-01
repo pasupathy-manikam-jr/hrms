@@ -11,6 +11,9 @@ Route::middleware(['auth', 'verified'])->prefix('engagement')->name('engagement.
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->middleware('permission:create-engagement-survey')->name('store');
             Route::get('{campaign}', 'show')->name('show');
+            Route::get('{campaign}/questionnaire', 'questionnaire')->name('questionnaire');
+            Route::get('{campaign}/report', 'report')->name('report');
+            Route::post('{campaign}/import', 'import')->middleware('permission:edit-engagement-survey')->name('import');
             Route::put('{campaign}', 'update')->middleware('permission:edit-engagement-survey')->name('update');
             Route::delete('{campaign}', 'destroy')->middleware('permission:delete-engagement-survey')->name('destroy');
         });

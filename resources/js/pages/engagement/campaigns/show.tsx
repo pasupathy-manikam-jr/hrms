@@ -1,10 +1,20 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, Gauge, ShieldAlert, TrendingUp, Users } from 'lucide-react';
+import {
+    ArrowLeft,
+    FileSpreadsheet,
+    FileText,
+    Gauge,
+    ShieldAlert,
+    TrendingUp,
+    Users,
+} from 'lucide-react';
+import { ImportButton } from '@/components/import-export';
 import { PageHeader } from '@/components/page-header';
 import { SelectField } from '@/components/select-field';
 import { StatCards } from '@/components/stat-cards';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
+import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { dashboard } from '@/routes';
 import campaignRoutes from '@/routes/engagement/campaigns';
@@ -20,13 +30,31 @@ type Tier = {
     share: number;
 };
 
+type Factor = {
+    id: number;
+    name: string;
+    score: number;
+    level: number;
+    tier: string | null;
+    action: string | null;
+    impact: number | null;
+    reliability: number | null;
+};
+
+/** Mirrors EngagementReport::KEY_DRIVER. */
+const KEY_DRIVER = 0.5;
+
 type Summary = {
     respondents: number;
     invited: number;
     response_rate: number | null;
     suppressed: boolean;
     overall: number | null;
-    elements: { id: number; name: string; score: number }[];
+    employer_of_choice: string | null;
+    elements: Factor[];
+    strengths: Factor[];
+    concerns: Factor[];
+    comments: string[];
     tiers: Tier[];
     statements: {
         id: number;
@@ -99,6 +127,10 @@ export default function EngagementCampaignResults({
     elements: { id: number; name: string }[];
 }) {
     const { t } = useTranslation();
+    const can = useCan();
+    const drivers = summary.elements
+        .filter((element) => element.impact !== null)
+        .sort((a, b) => b.impact! - a.impact!);
     const overallTier =
         summary.overall === null
             ? null
@@ -119,8 +151,65 @@ export default function EngagementCampaignResults({
                         count: campaign.statements_count,
                     })}
                     action={
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                             <StatusBadge status={campaign.status} />
+                            <Button variant="outline" asChild>
+                                <a
+                                    href={
+                                        campaignRoutes.questionnaire(
+                                            campaign.id,
+                                        ).url
+                                    }
+                                    download
+                                >
+                                    <FileSpreadsheet /> {t('Questionnaire')}
+                                </a>
+                            </Button>
+                            {can('edit-engagement-survey') && (
+                                <ImportButton
+                                    title="Import survey responses"
+                                    action={campaignRoutes.import(campaign.id)}
+                                    templateHref={campaignRoutes.questionnaire(
+                                        campaign.id,
+                                    )}
+                                    templateLabel="Download the questionnaire (Excel)"
+                                    accept=".xlsx,.xls,.csv"
+                                    notes={
+                                        <ul className="list-disc ps-5">
+                                            <li>
+                                                {t(
+                                                    'Upload the Google Forms or Jotform response export (.xlsx or .csv).',
+                                                )}
+                                            </li>
+                                            <li>
+                                                {t(
+                                                    'Keep each statement as the question title (a "Q1." prefix or a grid row is fine).',
+                                                )}
+                                            </li>
+                                            <li>
+                                                {t(
+                                                    'Answers: Strongly Agree, Agree, Disagree, Strongly Disagree, or 4 to 1.',
+                                                )}
+                                            </li>
+                                            <li>
+                                                {t(
+                                                    'Each import replaces the previously imported responses; online answers stay.',
+                                                )}
+                                            </li>
+                                        </ul>
+                                    }
+                                />
+                            )}
+                            <Button variant="outline" asChild>
+                                <a
+                                    href={
+                                        campaignRoutes.report(campaign.id).url
+                                    }
+                                    download
+                                >
+                                    <FileText /> {t('Report')}
+                                </a>
+                            </Button>
                             <Button variant="outline" asChild>
                                 <Link href={campaignRoutes.index()}>
                                     <ArrowLeft /> {t('Back')}
@@ -135,7 +224,7 @@ export default function EngagementCampaignResults({
                         {
                             label: 'Respondents',
                             value: summary.respondents,
-                            note: t('of :count employees', {
+                            note: t('of :count surveyed', {
                                 count: summary.invited,
                             }),
                             icon: Users,
@@ -144,7 +233,7 @@ export default function EngagementCampaignResults({
                         {
                             label: 'Response Rate',
                             value: percent(summary.response_rate),
-                            note: 'Share of current employees',
+                            note: 'Share of employees surveyed',
                             icon: TrendingUp,
                             tone: 'bg-violet-100 text-violet-600',
                         },
@@ -158,7 +247,9 @@ export default function EngagementCampaignResults({
                         {
                             label: 'Overall Tier',
                             value: overallTier?.name ?? '—',
-                            note: overallTier?.action ?? '',
+                            note: summary.employer_of_choice
+                                ? t(summary.employer_of_choice)
+                                : '',
                             icon: ShieldAlert,
                             tone: 'bg-amber-100 text-amber-600',
                         },
@@ -236,6 +327,98 @@ export default function EngagementCampaignResults({
                                         </div>
                                     ))}
                                 </div>
+                            </section>
+                        </div>
+
+                        <div className="grid gap-6 lg:grid-cols-2">
+                            <section className="rounded-xl border bg-card p-5 shadow-sm">
+                                <h2 className="mb-3 font-semibold">
+                                    {t('Strengths and areas of concern')}
+                                </h2>
+                                <FactorList
+                                    title={t('Strengths')}
+                                    factors={summary.strengths}
+                                    empty={t(
+                                        'No factor reaches the Engaged tier yet.',
+                                    )}
+                                />
+                                <FactorList
+                                    title={t('Needs management attention')}
+                                    factors={summary.concerns}
+                                    empty={t(
+                                        'No factor falls in the Wavering or Disengaged tiers.',
+                                    )}
+                                />
+                            </section>
+
+                            <section className="rounded-xl border bg-card p-5 shadow-sm">
+                                <h2 className="mb-1 font-semibold">
+                                    {t('Key engagement drivers')}
+                                </h2>
+                                <p className="mb-3 text-xs text-muted-foreground">
+                                    {t(
+                                        'Impact: how closely the factor moves with overall engagement (−1 to 1). Reliability: Cronbach’s alpha, 0.70+ means its statements measure one factor.',
+                                    )}
+                                </p>
+                                {drivers.length === 0 ? (
+                                    <p className="text-sm text-muted-foreground">
+                                        {t(
+                                            'Needs at least 10 respondents and the overall engagement statements in the questionnaire.',
+                                        )}
+                                    </p>
+                                ) : (
+                                    <table className="w-full text-sm">
+                                        <thead className="text-xs text-muted-foreground">
+                                            <tr>
+                                                <th className="py-1 text-start font-medium">
+                                                    {t('Factor')}
+                                                </th>
+                                                <th className="py-1 text-end font-medium">
+                                                    {t('Impact')}
+                                                </th>
+                                                <th className="py-1 text-end font-medium">
+                                                    {t('Score')}
+                                                </th>
+                                                <th className="py-1 text-end font-medium">
+                                                    {t('Reliability')}
+                                                </th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {drivers.map((element) => (
+                                                <tr
+                                                    key={element.id}
+                                                    className="border-t"
+                                                >
+                                                    <td className="py-1.5">
+                                                        {element.name}
+                                                        {element.impact! >=
+                                                            KEY_DRIVER && (
+                                                            <span className="ms-2 rounded bg-violet-100 px-1.5 py-0.5 text-xs text-violet-700 dark:bg-violet-950 dark:text-violet-200">
+                                                                {t(
+                                                                    'Key driver',
+                                                                )}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-1.5 text-end">
+                                                        {element.impact!.toFixed(
+                                                            2,
+                                                        )}
+                                                    </td>
+                                                    <td className="py-1.5 text-end">
+                                                        {percent(element.score)}
+                                                    </td>
+                                                    <td className="py-1.5 text-end">
+                                                        {element.reliability?.toFixed(
+                                                            2,
+                                                        ) ?? '—'}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                )}
                             </section>
                         </div>
 
@@ -403,10 +586,69 @@ export default function EngagementCampaignResults({
                                 </section>
                             ))}
                         </div>
+
+                        {summary.comments.length > 0 && (
+                            <section className="rounded-xl border bg-card p-5 shadow-sm">
+                                <h2 className="mb-3 font-semibold">
+                                    {t('Employee voice')}
+                                </h2>
+                                <ul className="grid max-h-96 gap-2 overflow-y-auto">
+                                    {summary.comments.map((comment, index) => (
+                                        <li
+                                            key={index}
+                                            className="border-s-2 border-indigo-200 ps-3 text-sm whitespace-pre-line italic"
+                                        >
+                                            {comment}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
+                        )}
                     </>
                 )}
             </div>
         </>
+    );
+}
+
+function FactorList({
+    title,
+    factors,
+    empty,
+}: {
+    title: string;
+    factors: Factor[];
+    empty: string;
+}) {
+    return (
+        <div className="mb-4 last:mb-0">
+            <h3 className="mb-2 text-sm font-medium text-muted-foreground">
+                {title}
+            </h3>
+            {factors.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{empty}</p>
+            ) : (
+                <ul className="grid gap-2">
+                    {factors.map((factor) => (
+                        <li key={factor.id} className="text-sm">
+                            <div className="flex justify-between gap-3">
+                                <span className="font-medium">
+                                    {factor.name}
+                                </span>
+                                <span
+                                    className={`shrink-0 rounded px-2 py-0.5 font-medium ${tone(factor.score)}`}
+                                >
+                                    {percent(factor.score)}
+                                </span>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                                {factor.tier} · {factor.action}
+                            </p>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
     );
 }
 
