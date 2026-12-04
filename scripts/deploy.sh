@@ -4,6 +4,7 @@
 #
 #   Usage:  cd ~/hrms && bash scripts/deploy.sh
 #           The branch follows APP_URL (domain root -> deploy-root); DEPLOY_BRANCH=... overrides it.
+#           ~/bin goes first on PATH; dev packages are skipped unless APP_ENV is local/staging.
 #
 # Pulls a CI-built branch (main + compiled public/build, see
 # .github/workflows/deploy-assets.yml): `deploy` is built for the /hrms
@@ -18,6 +19,13 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 APP_URL="$(grep -E '^APP_URL=' .env | cut -d= -f2- | tr -d '"'"'"'')"
 if [[ "${APP_URL%/}" =~ ^https?://[^/]+$ ]]; then DEFAULT_BRANCH=deploy-root; else DEFAULT_BRANCH=deploy; fi
 BRANCH="${DEPLOY_BRANCH:-$DEFAULT_BRANCH}"
+
+# cPanel hosts keep the CLI php and composer in ~/bin (plain `php` there can be php-cgi).
+if [ -d "$HOME/bin" ]; then export PATH="$HOME/bin:$PATH"; fi
+
+# Dev packages (faker for demo seeding) only on local/staging.
+APP_ENV="$(grep -E '^APP_ENV=' .env | cut -d= -f2- | tr -d '"'"'"'')"
+if [[ "$APP_ENV" != local && "$APP_ENV" != staging ]]; then export COMPOSER_NO_DEV=1; fi
 
 # Stash hand-edits instead of silently destroying them with the reset below.
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
@@ -49,5 +57,12 @@ php artisan optimize:clear
 php artisan config:cache
 php artisan view:cache
 php artisan event:cache
+
+# A separate docroot named after the domain (cPanel addon/subdomain) gets its own copy of the assets.
+DOCROOT="$HOME/public_html/$(echo "$APP_URL" | sed -E 's#^https?://([^/]+).*#\1#')"
+if [ -d "$DOCROOT" ]; then
+    echo "==> Copying assets to $DOCROOT"
+    cp -r public/build "$DOCROOT/"
+fi
 
 echo "==> Deployed $(git log --oneline -1)"
