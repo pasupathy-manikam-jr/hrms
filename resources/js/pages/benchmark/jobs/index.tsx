@@ -5,6 +5,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DataTable } from '@/components/data-table';
 import type { Column } from '@/components/data-table';
 import { FormDialog } from '@/components/form-dialog';
+import { ExportButton } from '@/components/import-export';
 import InputError from '@/components/input-error';
 import { PageHeader } from '@/components/page-header';
 import { FilterSelect } from '@/components/table-filters';
@@ -164,11 +165,21 @@ export default function BenchmarkJobs({
                     title="Job Catalogue"
                     description="The standard job titles companies map their roles to, from the cycle template. Changes carry through to the submissions that use a job; uploading a new template for the cycle replaces the catalogue."
                     action={
-                        canEdit &&
                         cycle && (
-                            <Button onClick={() => openForm(null)}>
-                                <Plus /> {t('Add Job')}
-                            </Button>
+                            <>
+                                {can('export-benchmark-survey') && (
+                                    <ExportButton
+                                        href={jobRoutes.export({
+                                            query: current,
+                                        })}
+                                    />
+                                )}
+                                {canEdit && (
+                                    <Button onClick={() => openForm(null)}>
+                                        <Plus /> {t('Add Job')}
+                                    </Button>
+                                )}
+                            </>
                         )
                     }
                 />

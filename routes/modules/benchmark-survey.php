@@ -21,6 +21,7 @@ Route::middleware(['auth', 'verified', 'permission:manage-benchmark-survey'])
 
         Route::controller(BenchmarkJobController::class)->prefix('jobs')->name('jobs.')->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('export', 'export')->middleware('permission:export-benchmark-survey')->name('export');
             Route::post('/', 'store')->middleware('permission:upload-benchmark-survey')->name('store');
             Route::put('{job}', 'update')->middleware('permission:upload-benchmark-survey')->name('update');
             Route::delete('{job}', 'destroy')->middleware('permission:delete-benchmark-survey')->name('destroy');

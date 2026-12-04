@@ -7,7 +7,9 @@ use App\Models\Benchmark\BenchmarkJob;
 use App\Models\Benchmark\SurveyCycle;
 use App\Models\Benchmark\SurveyParticipant;
 use App\Models\Benchmark\SurveySalaryRow;
+use App\Support\Csv;
 use App\Support\TableQuery;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +17,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * A cycle's Job Catalogue: the standard titles companies map their roles to. Submissions match their salary rows to
@@ -22,15 +25,14 @@ use Inertia\Response;
  */
 class BenchmarkJobController extends Controller
 {
+    private const SEARCHABLE = ['code', 'title', 'job_family', 'summary'];
+
     public function index(Request $request): Response
     {
         $cycle = SurveyCycleController::current($request);
-        $query = BenchmarkJob::query()->where('survey_cycle_id', $cycle?->id)
-            ->when($request->input('industry'), fn ($q, $industry) => $q->where('industry', $industry))
-            ->when($request->input('job_family'), fn ($q, $family) => $q->where('job_family', $family));
 
         return Inertia::render('benchmark/jobs/index', [
-            'jobs' => TableQuery::paginate($query, $request, ['code', 'title', 'job_family', 'summary'], ['code', 'title', 'job_family', 'industry'], 'code'),
+            'jobs' => TableQuery::paginate($this->filteredQuery($request, $cycle), $request, self::SEARCHABLE, ['code', 'title', 'job_family', 'industry'], 'code'),
             'filters' => TableQuery::filters($request, ['cycle', 'industry', 'job_family']),
             'cycles' => SurveyCycle::query()->latest('id')->get(['id', 'name']),
             'cycle' => $cycle?->only('id', 'name'),
@@ -38,6 +40,24 @@ class BenchmarkJobController extends Controller
             'families' => $cycle?->lookup('JobFamilyList') ?? [],
             'levels' => $cycle?->lookup('JobLevelList') ?? [],
         ]);
+    }
+
+    /**
+     * The cycle's catalogue as a CSV, with the list's filters and search applied.
+     */
+    public function export(Request $request): StreamedResponse
+    {
+        $cycle = SurveyCycleController::current($request);
+        $search = addcslashes(trim($request->string('search')->toString()), '%_\\');
+        $jobs = $this->filteredQuery($request, $cycle)
+            ->when($search, fn ($q) => $q->where(fn ($q) => collect(self::SEARCHABLE)->each(fn ($column) => $q->orWhere($column, 'like', "%{$search}%"))))
+            ->orderBy('code')->lazy();
+
+        return Csv::download('job-catalogue-'.now()->format('Y-m-d').'.csv',
+            ['Code', 'Standard Job Title', 'Industry', 'Job Family', 'Typical Level', 'MASCO Group', 'MASCO Reference', 'Summary', 'Responsibilities', 'Requirements'],
+            $jobs->map(fn (BenchmarkJob $j) => [
+                $j->code, $j->title, $j->industry, $j->job_family, $j->typical_level, $j->masco_group, $j->masco_reference, $j->summary, $j->responsibilities, $j->requirements,
+            ]));
     }
 
     public function store(Request $request): RedirectResponse
@@ -71,6 +91,16 @@ class BenchmarkJobController extends Controller
         $job->delete();
 
         return $this->done(__('Job deleted successfully.'));
+    }
+
+    /**
+     * @return Builder<BenchmarkJob>
+     */
+    private function filteredQuery(Request $request, ?SurveyCycle $cycle): Builder
+    {
+        return BenchmarkJob::query()->where('survey_cycle_id', $cycle?->id)
+            ->when($request->input('industry'), fn ($q, $industry) => $q->where('industry', $industry))
+            ->when($request->input('job_family'), fn ($q, $family) => $q->where('job_family', $family));
     }
 
     /**

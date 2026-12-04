@@ -369,6 +369,9 @@ class BenchmarkSurveyTest extends TestCase
         $cycle = $this->cycle();
         $this->actingAs($this->userWithRole());
         $this->get(route('benchmark.jobs.index'))->assertInertia(fn ($page) => $page->component('benchmark/jobs/index')->where('jobs.total', 2));
+        $csv = $this->get(route('benchmark.jobs.export', ['cycle' => $cycle->id, 'search' => 'HR01']))->assertOk()->streamedContent();
+        $this->assertStringContainsString('HR01', $csv);
+        $this->assertCount(2, explode("\n", trim($csv)), 'header + 1 matching job');
 
         $this->post(route('benchmark.participants.upload'), ['cycle_id' => $cycle->id, 'files' => [
             $this->workbook('Beta', salary: [['title' => 'Astronaut', 'headcount' => 1, 'male' => 1, 'female' => 0]]),
