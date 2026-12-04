@@ -3,7 +3,7 @@
 # Staging deploy (run ON the server): https://ui.staging.oriclabdev.com/hrms
 #
 #   Usage:  cd ~/hrms && bash scripts/deploy.sh
-#           DEPLOY_BRANCH=deploy-root bash scripts/deploy.sh   (app served at a domain root)
+#           The branch follows APP_URL (domain root -> deploy-root); DEPLOY_BRANCH=... overrides it.
 #
 # Pulls a CI-built branch (main + compiled public/build, see
 # .github/workflows/deploy-assets.yml): `deploy` is built for the /hrms
@@ -14,7 +14,10 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-BRANCH="${DEPLOY_BRANCH:-deploy}"
+# Pick the build from APP_URL: a subfolder (…/hrms) needs `deploy`, a domain root needs `deploy-root`.
+APP_URL="$(grep -E '^APP_URL=' .env | cut -d= -f2- | tr -d '"'"'"'')"
+if [[ "${APP_URL%/}" =~ ^https?://[^/]+$ ]]; then DEFAULT_BRANCH=deploy-root; else DEFAULT_BRANCH=deploy; fi
+BRANCH="${DEPLOY_BRANCH:-$DEFAULT_BRANCH}"
 
 # Stash hand-edits instead of silently destroying them with the reset below.
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
