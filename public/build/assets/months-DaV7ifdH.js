@@ -1,0 +1,1 @@
+function e(e){let t=new Intl.DateTimeFormat(e,{month:`long`});return Array.from({length:12},(e,n)=>t.format(new Date(2e3,n,1)))}export{e as t};
