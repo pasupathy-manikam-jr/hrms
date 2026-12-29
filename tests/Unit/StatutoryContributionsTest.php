@@ -21,27 +21,71 @@ class StatutoryContributionsTest extends TestCase
     public function test_pcb_matches_lhdn_worked_examples()
     {
         // January: nothing paid before.
-        $this->assertSame(11000, Pcb::monthly(1, 3, 3, true, 0, 0, 0, 550000, 60500));
+        $this->assertSame(11000, Pcb::monthly(2026, 1, 3, 3, true, 0, 0, 0, 550000, 60500));
         // February: January's RM110 already deducted.
-        $this->assertSame(11000, Pcb::monthly(2, 3, 3, true, 550000, 60500, 11000, 550000, 60500));
+        $this->assertSame(11000, Pcb::monthly(2026, 2, 3, 3, true, 550000, 60500, 11000, 550000, 60500));
         // March: RM300 of TP1 deductions claimed.
-        $this->assertSame(10820, Pcb::monthly(3, 3, 3, true, 1100000, 121000, 22000, 550000, 60500, 30000));
+        $this->assertSame(10820, Pcb::monthly(2026, 3, 3, 3, true, 1100000, 121000, 22000, 550000, 60500, 30000));
         // April normal remuneration (before the bonus): RM600 of TP1 deductions so far.
-        $this->assertSame(10620, Pcb::monthly(4, 3, 3, true, 1650000, 181500, 32820, 550000, 60500, 60000));
+        $this->assertSame(10620, Pcb::monthly(2026, 4, 3, 3, true, 1650000, 181500, 32820, 550000, 60500, 60000));
     }
 
     public function test_pcb_rules_for_non_residents_low_pay_and_categories()
     {
         // Non-resident: flat 30% (LHDN's example: RM3,000 → RM900).
-        $this->assertSame(90000, Pcb::monthly(5, 1, 0, false, 0, 0, 0, 300000, 0));
+        $this->assertSame(90000, Pcb::monthly(2026, 5, 1, 0, false, 0, 0, 0, 300000, 0));
         // Below RM10 a month nothing is deducted.
-        $this->assertSame(0, Pcb::monthly(1, 1, 0, true, 0, 0, 0, 250000, 27500));
+        $this->assertSame(0, Pcb::monthly(2026, 1, 1, 0, true, 0, 0, 0, 250000, 27500));
         // A non-working spouse (category 2) lowers the deduction against category 3; children are ignored when single.
-        $married = Pcb::monthly(1, 2, 0, true, 0, 0, 0, 800000, 88000);
-        $single = Pcb::monthly(1, 1, 2, true, 0, 0, 0, 800000, 88000);
+        $married = Pcb::monthly(2026, 1, 2, 0, true, 0, 0, 0, 800000, 88000);
+        $single = Pcb::monthly(2026, 1, 1, 2, true, 0, 0, 0, 800000, 88000);
         $this->assertLessThan($single, $married);
-        $this->assertSame($single, Pcb::monthly(1, 1, 0, true, 0, 0, 0, 800000, 88000));
+        $this->assertSame($single, Pcb::monthly(2026, 1, 1, 0, true, 0, 0, 0, 800000, 88000));
         $this->assertSame(0, $married % 5, 'rounded to 5 sen');
+    }
+
+    /**
+     * Single resident, January, 11% EPF: the tables change with the year of the wages.
+     */
+    public function test_pcb_uses_the_table_of_the_wage_year()
+    {
+        $january = fn (int $year, int $wages) => Pcb::monthly($year, 1, 1, 0, true, 0, 0, 0, $wages, intdiv($wages * 11, 100));
+
+        foreach ([
+            // wages (sen) => [2026, 2027]
+            300000 => [0, 0],
+            500000 => [11000, 9500],
+            800000 => [51420, 45835],
+            1000000 => [92920, 83835],
+            1500000 => [217920, 205000],
+        ] as $wages => [$in2026, $in2027]) {
+            $this->assertSame($in2026, $january(2026, $wages), "2026, {$wages}");
+            $this->assertSame($in2027, $january(2027, $wages), "2027, {$wages}");
+        }
+
+        // Years without their own table: the latest one before them, else the earliest.
+        $this->assertSame(45835, $january(2028, 800000));
+        $this->assertSame(51420, $january(2025, 800000));
+    }
+
+    /**
+     * Each band must start where the one below it ends, otherwise a figure in the table is mistyped.
+     */
+    public function test_pcb_tables_are_continuous_between_bands()
+    {
+        $rules = (new \ReflectionClassConstant(Pcb::class, 'RULES'))->getValue();
+
+        foreach ($rules as $year => ['table' => $table]) {
+            foreach (array_slice($table, 0, -1) as $i => [$from, $m, , $b, $bSpouse]) {
+                [, $lowerM, $lowerRate, $lowerB, $lowerBSpouse] = $table[$i + 1];
+                // The RM400 rebate (RM800 with a non-working spouse) ends at RM35,000.
+                [$rebate, $rebateSpouse] = $m === 35000 ? [400, 800] : [0, 0];
+
+                $this->assertSame($m + 1, $from);
+                $this->assertEquals($b, ($m - $lowerM) * $lowerRate / 100 + $lowerB + $rebate, "{$year}, RM{$m}");
+                $this->assertEquals($bSpouse, ($m - $lowerM) * $lowerRate / 100 + $lowerBSpouse + $rebateSpouse, "{$year}, RM{$m}, category 2");
+            }
+        }
     }
 
     /**

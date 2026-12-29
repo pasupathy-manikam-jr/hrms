@@ -48,7 +48,7 @@ class Contributions
             'eis_employer' => $eis,
             'pcb_category' => $category,
             'pcb' => Pcb::monthly(
-                $month->month, $category, (int) $employee->tax_children, (bool) $employee->tax_resident,
+                $month->year, $month->month, $category, (int) $employee->tax_children, (bool) $employee->tax_resident,
                 $earlier['wages'], $earlier['epf'], $earlier['pcb'], $wages, $epf['employee'],
                 zakatToDate: $earlier['zakat'], zakat: $zakat,
             ),
