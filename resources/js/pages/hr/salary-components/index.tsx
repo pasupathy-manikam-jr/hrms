@@ -18,6 +18,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { ClampedText } from '@/components/table-cells';
 import { FilterSelect } from '@/components/table-filters';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SelectField } from '@/components/select-field';
@@ -38,6 +39,8 @@ type SalaryComponent = {
     default_amount: string;
     percentage_of_basic: string | null;
     is_taxable: boolean;
+    subject_to_epf: boolean;
+    subject_to_socso: boolean;
     is_mandatory: boolean;
     status: 'active' | 'inactive';
 };
@@ -50,6 +53,8 @@ const blank = {
     default_amount: '',
     percentage_of_basic: '',
     is_taxable: false,
+    subject_to_epf: false,
+    subject_to_socso: false,
     is_mandatory: false,
     status: 'active' as SalaryComponent['status'],
 };
@@ -345,6 +350,41 @@ export default function SalaryComponents({
                                             }
                                         />
                                     </div>
+                                )}
+                                {form.data.type === 'earning' && (
+                                    <fieldset className="grid gap-2">
+                                        <legend className="mb-2 text-sm font-medium">
+                                            {t('Counts towards')}
+                                        </legend>
+                                        {(
+                                            [
+                                                ['is_taxable', 'Tax (PCB)'],
+                                                ['subject_to_epf', 'EPF'],
+                                                [
+                                                    'subject_to_socso',
+                                                    'SOCSO and EIS',
+                                                ],
+                                            ] as const
+                                        ).map(([field, label]) => (
+                                            <label
+                                                key={field}
+                                                className="flex items-center gap-2 text-sm"
+                                            >
+                                                <Checkbox
+                                                    checked={form.data[field]}
+                                                    onCheckedChange={(
+                                                        checked,
+                                                    ) =>
+                                                        form.setData(
+                                                            field,
+                                                            checked === true,
+                                                        )
+                                                    }
+                                                />
+                                                {t(label)}
+                                            </label>
+                                        ))}
+                                    </fieldset>
                                 )}
                                 <div className="grid gap-2">
                                     <Label htmlFor="component-status">

@@ -35,7 +35,7 @@ import type { Paginated, TableFilters } from '@/types';
 type PayrollRun = {
     id: number;
     title: string;
-    payroll_frequency: 'weekly' | 'biweekly' | 'monthly';
+    payroll_frequency: 'weekly' | 'biweekly' | 'monthly' | 'one_off';
     pay_period_start: string;
     pay_period_end: string;
     pay_date: string;
@@ -51,6 +51,7 @@ const FREQUENCIES = [
     ['weekly', 'Weekly'],
     ['biweekly', 'Bi-weekly'],
     ['monthly', 'Monthly'],
+    ['one_off', 'One-off (extra pay only)'],
 ] as const;
 
 const blank = {

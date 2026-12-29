@@ -18,6 +18,8 @@ import {
     SummaryIcon,
     TextBlock,
 } from '@/components/detail-page';
+import { PayrollEntries } from '@/components/payroll-entries';
+import type { PayrollEntry } from '@/components/payroll-entries';
 import { StatusBadge } from '@/components/status-badge';
 import { DateCell, IdBadge } from '@/components/table-cells';
 import { Button } from '@/components/ui/button';
@@ -66,11 +68,12 @@ const FREQUENCIES: Record<string, string> = {
     weekly: 'Weekly',
     biweekly: 'Bi-weekly',
     monthly: 'Monthly',
+    one_off: 'One-off (extra pay only)',
 };
 
 const CONFIRM_TEXT = {
     process:
-        'Payslips will be (re)generated for every active employee with a salary.',
+        'Payslips will be (re)generated for everyone who worked in this period and has a salary.',
     complete:
         'Completing this payroll run locks it: it can no longer be processed, edited or deleted.',
 };
@@ -78,9 +81,17 @@ const CONFIRM_TEXT = {
 export default function PayrollRunShow({
     payrollRun: run,
     payslips,
+    notices,
+    entries,
+    entryKinds,
+    employees,
 }: {
     payrollRun: PayrollRun;
     payslips: Payslip[];
+    notices: { employee_id: number; name: string; reason: string }[];
+    entries: PayrollEntry[];
+    entryKinds: Record<string, string>;
+    employees: { id: number; name: string; employee_id: string }[];
 }) {
     const { t } = useTranslation();
     const { date, money } = useFormat();
@@ -207,6 +218,25 @@ export default function PayrollRunShow({
                         heading: 'Payroll Run Details',
                         content: (
                             <div className="grid gap-6">
+                                {notices.length > 0 && (
+                                    <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-800 dark:bg-amber-950">
+                                        <p className="mb-2 font-medium">
+                                            {t('Check before completing')}
+                                        </p>
+                                        <ul className="grid gap-1">
+                                            {notices.map((notice) => (
+                                                <li
+                                                    key={`${notice.employee_id}-${notice.reason}`}
+                                                >
+                                                    <span className="font-medium">
+                                                        {notice.name}
+                                                    </span>
+                                                    : {notice.reason}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
                                 <Fields
                                     items={[
                                         ['Title', run.title],
@@ -263,6 +293,21 @@ export default function PayrollRunShow({
                                 />
                                 <TextBlock label="Notes" value={run.notes} />
                             </div>
+                        ),
+                    },
+                    {
+                        label: 'Extra Pay & Deductions',
+                        content: (
+                            <PayrollEntries
+                                runId={run.id}
+                                entries={entries}
+                                kinds={entryKinds}
+                                employees={employees}
+                                editable={!locked && can('edit-payroll-runs')}
+                                hasAttendance={
+                                    run.payroll_frequency !== 'one_off'
+                                }
+                            />
                         ),
                     },
                     {

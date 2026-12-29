@@ -2,6 +2,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     ChartColumn,
     Eye,
+    History,
     Lock,
     LockOpen,
     Plus,
@@ -16,6 +17,8 @@ import { FormDialog } from '@/components/form-dialog';
 import InputError from '@/components/input-error';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
+import { TaxOpeningDialog } from '@/components/tax-opening-dialog';
+import type { TaxOpening } from '@/components/tax-opening-dialog';
 import { ViewDialog } from '@/components/view-dialog';
 import { FilterSelect, StatusTabs } from '@/components/table-filters';
 import { DateCell } from '@/components/table-cells';
@@ -57,6 +60,7 @@ type EmployeeSalary = {
         id: number;
         employee_id: string;
         gender: 'male' | 'female' | null;
+        tax_openings: TaxOpening[];
         user: {
             id: number;
             name: string;
@@ -95,6 +99,7 @@ export default function EmployeeSalaries({
     const [formOpen, setFormOpen] = useState(false);
     const [deleting, setDeleting] = useState<EmployeeSalary | null>(null);
     const [viewing, setViewing] = useState<EmployeeSalary | null>(null);
+    const [opening, setOpening] = useState<EmployeeSalary | null>(null);
     const form = useForm(blank);
 
     const openForm = (salary: EmployeeSalary | null) => {
@@ -257,6 +262,19 @@ export default function EmployeeSalaries({
                                             <LockOpen />
                                         )}
                                     </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={t(
+                                            'Pay from earlier in the year',
+                                        )}
+                                        title={t(
+                                            'Pay from earlier in the year',
+                                        )}
+                                        onClick={() => setOpening(salary)}
+                                    >
+                                        <History />
+                                    </Button>
                                 </>
                             )}
                             <Button
@@ -411,6 +429,15 @@ export default function EmployeeSalaries({
                     </div>
                 </div>
             </FormDialog>
+
+            {opening && (
+                <TaxOpeningDialog
+                    salaryId={opening.id}
+                    employeeName={opening.employee.user.name}
+                    openings={opening.employee.tax_openings}
+                    onClose={() => setOpening(null)}
+                />
+            )}
 
             <ViewDialog
                 open={viewing !== null}
