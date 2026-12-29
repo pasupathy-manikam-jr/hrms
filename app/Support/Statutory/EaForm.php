@@ -44,7 +44,7 @@ class EaForm
 
         $salary = $sum(fn (Payslip $payslip) => Money::toCents($payslip->basic_salary) - ($payslip->statutory['unpaid_basic'] ?? 0))
             + $paid('overtime', 'arrears', 'leave_pay', 'absence') + $opening('gross');
-        $bonus = $paid('bonus', 'commission');
+        $bonus = $paid('bonus', 'commission', 'commission_monthly');
         $gross = $sum(fn (Payslip $payslip) => Money::toCents($payslip->gross_pay)) + $opening('gross') - $paid('reimbursement');
         // Taxable remuneration; payslips from before statutory calculation count in full.
         $taxable = $sum(fn (Payslip $payslip) => $payslip->statutory['wages'] ?? Money::toCents($payslip->gross_pay)) + $opening('gross');

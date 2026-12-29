@@ -185,7 +185,10 @@ class PayrollRun extends Model
         return [
             'employed' => $between($from, $to),
             'period' => $between($start, $end),
-            'unpaid' => fn (int $amount): int => $this->payForDays($amount, $unpaidDays),
+            // In a monthly run the days left to pay are rounded once, so pay and leave always add up.
+            'unpaid' => fn (int $amount): int => $monthly && $unpaidDays !== []
+                ? $between($from, $to)($amount) - (int) round($amount * ((int) $from->diffInDays($to) + 1 - count($unpaidDays)) / $days)
+                : $this->payForDays($amount, $unpaidDays),
             'unpaid_days' => count($unpaidDays),
         ];
     }

@@ -154,4 +154,26 @@ class StatutoryContributionsTest extends TestCase
         $this->assertSame(970, Socso::eis(485000));
         $this->assertSame(1190, Socso::eis(1200000));
     }
+
+    /**
+     * Single, January 2026. The two parts are rounded together (10.66 + 15.08 → 25.75, not 10.70 + 15.10), and a
+     * monthly tax under RM10 that is not deducted does not count as paid when the bonus is taxed.
+     */
+    public function test_pcb_on_a_bonus_is_rounded_once_and_ignores_tax_not_deducted(): void
+    {
+        $january = function (int $salary, int $bonus): int {
+            $epf = Epf::contribution($salary, Epf::CITIZEN, 30)['employee'];
+
+            return Pcb::monthly(2026, 1, 1, 0, true, 0, 0, 0, $salary, $epf, additional: $bonus, additionalEpf: Epf::contribution($salary + $bonus, Epf::CITIZEN, 30)['employee'] - $epf);
+        };
+
+        $this->assertSame(2575, $january(380000, 50000));
+        $this->assertSame(8600, $january(360000, 100000));
+    }
+
+    public function test_employer_epf_in_a_bonus_month_uses_the_actual_wages(): void
+    {
+        // RM4,500 with a RM950 bonus: 13% of RM5,450 is RM708.50.
+        $this->assertSame(['employee' => 60500, 'employer' => 70900], Epf::contribution(545000, Epf::CITIZEN, 30, 450000));
+    }
 }

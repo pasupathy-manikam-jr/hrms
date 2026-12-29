@@ -2345,5 +2345,6 @@
     "Has extra pay or a deduction in this run but no payslip: check their status and salary, then process it again.": "Mempunyai bayaran tambahan atau potongan dalam larian ini tetapi tiada slip gaji: semak status dan gajinya, kemudian proses semula.",
     "Left and rejoined later, so this run leaves them out: pay the earlier days in a one-off run.": "Berhenti dan menyertai semula kemudian, jadi larian ini tidak membayarnya: bayar hari terdahulu dalam larian sekali sahaja.",
     "The pay does not cover RM:amount of zakat or CP38.": "Gaji tidak mencukupi untuk RM:amount zakat atau CP38.",
-    "Leave was approved after the absence was taken from attendance: get it from attendance again.": "Cuti diluluskan selepas ketidakhadiran diambil daripada rekod kehadiran: ambil semula daripada kehadiran."
+    "Leave was approved after the absence was taken from attendance: get it from attendance again.": "Cuti diluluskan selepas ketidakhadiran diambil daripada rekod kehadiran: ambil semula daripada kehadiran.",
+    "Commission (paid every month)": "Komisen (dibayar setiap bulan)"
 }

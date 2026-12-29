@@ -24,12 +24,14 @@ class PayrollEntry extends Model
     /**
      * How each kind is treated. `sign`: added to pay (1), taken from this month's wages (-1), or a plain deduction
      * from net pay (0). `epf` / `socso`: part of the wages for EPF and for SOCSO + EIS. `pcb`: "additional" goes
-     * through LHDN's additional-remuneration formula, "normal" counts as recurring pay, null is not taxed.
+     * through LHDN's additional-remuneration formula, "normal" counts as recurring pay (LHDN's
+     * list has overtime and monthly commission there since July 2013), null is not taxed.
      */
     public const KINDS = [
-        'overtime' => ['label' => 'Overtime', 'sign' => 1, 'epf' => false, 'socso' => true, 'pcb' => 'additional'],
+        'overtime' => ['label' => 'Overtime', 'sign' => 1, 'epf' => false, 'socso' => true, 'pcb' => 'normal'],
         'bonus' => ['label' => 'Bonus', 'sign' => 1, 'epf' => true, 'socso' => false, 'pcb' => 'additional'],
         'commission' => ['label' => 'Commission', 'sign' => 1, 'epf' => true, 'socso' => true, 'pcb' => 'additional'],
+        'commission_monthly' => ['label' => 'Commission (paid every month)', 'sign' => 1, 'epf' => true, 'socso' => true, 'pcb' => 'normal'],
         'allowance' => ['label' => 'One-off allowance', 'sign' => 1, 'epf' => true, 'socso' => true, 'pcb' => 'additional'],
         'arrears' => ['label' => 'Salary arrears', 'sign' => 1, 'epf' => true, 'socso' => true, 'pcb' => 'additional'],
         'leave_pay' => ['label' => 'Unused leave pay', 'sign' => 1, 'epf' => true, 'socso' => true, 'pcb' => 'additional'],

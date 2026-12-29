@@ -52,8 +52,10 @@ class Epf
             $low => (int) ceil($wages / 2000) * 2000,
             default => (int) ceil($wages / 10000) * 10000,
         };
+        // Third Schedule note: in a bonus month that keeps the higher rate, it applies to the actual wages, not the band.
+        $employerBase = $lowRate && ! $low && ($age < 60 || $citizenship === self::PERMANENT_RESIDENT) ? $wages : $base;
 
-        return ['employee' => self::share($base, $employeeRate), 'employer' => self::share($base, $employerRate)];
+        return ['employee' => self::share($base, $employeeRate), 'employer' => self::share($employerBase, $employerRate)];
     }
 
     /**

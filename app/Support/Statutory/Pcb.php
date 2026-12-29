@@ -91,7 +91,7 @@ class Pcb
         int $zakatToDate = 0, int $zakat = 0, int $additional = 0, int $additionalEpf = 0,
     ): int {
         if (! $resident) {
-            return self::finalise(($gross + $additional) * 0.30 / 100);
+            return (int) ceil(self::deductible(($gross + $additional) * 0.30 / 100) / 5) * 5;
         }
 
         $rules = self::rules($year);
@@ -115,14 +115,15 @@ class Pcb
 
         $paid = ($zakatToDate + $pcbToDate) / 100;
         $normal = ($yearTax($future($k + $k1), 0) - $paid) / ($n + 1);
-        $mtd = self::finalise($normal);
+        $mtd = self::deductible($normal);
 
         if ($additional > 0) {
             // The year's tax without the additional remuneration: paid so far plus the normal MTD for the months left.
-            $without = $paid + max(0, self::truncate($normal)) * ($n + 1);
-            $mtd += self::finalise($yearTax($future($k + $k1 + $kt), $additional / 100 - $kt) - $without);
+            $without = $paid + $mtd / 100 * ($n + 1);
+            $mtd += self::deductible($yearTax($future($k + $k1 + $kt), $additional / 100 - $kt) - $without);
         }
 
+        // Rounded up to 5 sen once, after zakat.
         return max(0, (int) ceil(($mtd - $zakat) / 5) * 5);
     }
 
@@ -153,12 +154,11 @@ class Pcb
     }
 
     /**
-     * Two decimals, rounded up to the next 5 sen; nothing is deducted below RM10. Returns sen.
+     * In sen, without rounding up; nothing is deducted below RM10.
      */
-    private static function finalise(float $amount): int
+    private static function deductible(float $amount): int
     {
         $sen = (int) floor(round($amount * 100, 6));
-        $sen = (int) ceil($sen / 5) * 5;
 
         return $sen < 1000 ? 0 : $sen;
     }

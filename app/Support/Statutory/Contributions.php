@@ -72,7 +72,8 @@ class Contributions
             'wages' => $wages['normal'] + $wages['additional'],
             ...$wages,
             'epf_employee' => $left($epf['employee'], 'epf_employee'),
-            'epf_employer' => $left($epf['employer'], 'epf_employer'),
+            // Can be negative: later pay that takes the month over RM5,000 lowers the employer's rate for all of it.
+            'epf_employer' => $epf['employer'] - $before['epf_employer'],
             'socso_employee' => $left($socso['employee'], 'socso_employee'),
             'socso_employer' => $left($socso['employer'], 'socso_employer'),
             'skbbk' => $left($socso['skbbk'], 'skbbk'),
@@ -115,14 +116,15 @@ class Contributions
     }
 
     /**
-     * LHDN category: 1 single, 2 married with a non-working spouse, 3 married with a working spouse, divorced or widowed.
+     * LHDN category: 1 single, 2 married with a non-working spouse, 3 married with a working spouse, divorced or widowed, or
+     * single and claiming child relief (LHDN names a single person with an adopted child).
      */
     public static function taxCategory(Employee $employee): int
     {
         return match ($employee->marital_status) {
             'married' => $employee->spouse_working ? 3 : 2,
             'divorced', 'widowed' => 3,
-            default => 1,
+            default => $employee->tax_children > 0 ? 3 : 1,
         };
     }
 
