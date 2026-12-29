@@ -1,0 +1,1 @@
+import{f as e,i as t}from"./wayfinder-8IIQZdaE.js";var n=t();function r(){let t=(0,n.c)(2),{permissions:r}=e().props.auth,i;return t[0]===r?i=t[1]:(i=e=>r.includes(e),t[0]=r,t[1]=i),i}export{r as t};
