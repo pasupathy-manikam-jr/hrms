@@ -99,7 +99,8 @@ Built with Laravel 13, Inertia 3, React 19, Tailwind CSS 4 and shadcn/ui.
 ### Payroll
 
 - Salary components — earnings or deductions, fixed or percentage of basic, lockable.
-- Employee salaries with a **payroll calculation** page (earnings, deductions, attendance summary).
+- Employee salaries with a start date for every rise and the history kept, and a **payroll calculation** page
+  (earnings, deductions, attendance summary).
 - Monthly payroll runs: process, review and complete; payslips per employee, browsable by month.
 
 ### Assets

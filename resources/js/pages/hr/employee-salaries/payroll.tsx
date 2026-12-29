@@ -44,6 +44,7 @@ export default function PayrollCalculation({
     payrollRuns,
     selectedRunId,
     payslip,
+    basicParts,
     attendance,
 }: {
     employeeSalary: { id: number };
@@ -61,10 +62,18 @@ export default function PayrollCalculation({
         /** Sen; null on payslips generated before statutory calculation. */
         statutory: Record<string, number> | null;
     };
+    /** Sen; the basic salary split at a salary change inside the period, else empty. */
+    basicParts: {
+        from: string;
+        to: string;
+        days: number;
+        monthly: number;
+        amount: number;
+    }[];
     attendance: Attendance;
 }) {
     const { t } = useTranslation();
-    const { money } = useFormat();
+    const { money, date } = useFormat();
     const run = payrollRuns.find((r) => r.id === selectedRunId);
     const period = run
         ? new Date(
@@ -269,6 +278,30 @@ export default function PayrollCalculation({
                         </span>
                     </p>
                 </section>
+
+                {basicParts.length > 0 && (
+                    <section className="rounded-xl border bg-card p-6 text-sm shadow-sm">
+                        <h2 className="mb-2 text-lg font-semibold">
+                            {t('Salary changed in this period')}
+                        </h2>
+                        <ul className="grid gap-1 tabular-nums">
+                            {basicParts.map((part) => (
+                                <li key={part.from}>
+                                    {t(
+                                        ':from – :to: :days days at :monthly a month = :amount',
+                                        {
+                                            from: date(part.from),
+                                            to: date(part.to),
+                                            days: part.days,
+                                            monthly: money(part.monthly / 100),
+                                            amount: money(part.amount / 100),
+                                        },
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
 
                 <div className="grid gap-6 lg:grid-cols-2">
                     {lines(

@@ -266,9 +266,21 @@ const CHAPTERS: Chapter[] = [
             },
             {
                 title: 'Employee salaries',
-                body: 'Give each employee a basic salary and the components that apply to them. The chart icon opens the Payroll Calculation page with that month’s earnings, deductions, the employer’s EPF/SOCSO/EIS contributions and the attendance summary.',
+                body: 'Give each employee a basic salary and the components that apply to them. The salary list shows the salary in force today, and any rise still to come under it. The eye icon shows the salary history. The chart icon opens the Payroll Calculation page with that month’s earnings, deductions, the employer’s EPF/SOCSO/EIS contributions and the attendance summary.',
                 steps: [
                     'For someone who joined during the year, or whose earlier months were paid outside this system, click the clock icon and enter the pay, EPF, PCB and zakat so far (from Form TP3 or the old payroll). Without it the rest of the year’s PCB is too low.',
+                ],
+            },
+            {
+                title: 'Giving a rise',
+                body: 'Click Change Salary (the rising arrow), enter the start date, the new basic salary and its components, then Save. The old salary stays on record, and each payroll run uses the salary in force in its period.',
+                steps: [
+                    'A start date in the middle of a pay period pays each part by its calendar days: the monthly salary ÷ the days in the period × the days at that salary. The chart icon shows the split. Overtime uses the salary in force on the day it was worked.',
+                    'A start date in the future waits for its day. HR sees it in the list; the employee does not until it starts.',
+                    'Allowances and deductions belong to the salary they are ticked on. To add or stop one from a date, use Change Salary with the same basic salary.',
+                    'A start date in a month that is already completed: the system tells you the arrears for each run, when you save and in the notices of the next processed run. It does not pay them. Add the amount as Salary arrears under Extra Pay & Deductions, and it is taken off what is owed. SOCSO, EPF and PCB on it are worked out in the run that pays it.',
+                    'Once a completed run has paid a salary, its pay can no longer be edited. To correct it, use Change Salary with the same start date, or with the joining date if it is the first salary.',
+                    'A change no completed run has paid can be edited or removed: eye icon → Salary History.',
                 ],
             },
             {
@@ -281,7 +293,7 @@ const CHAPTERS: Chapter[] = [
                     'Approved leave of an unpaid leave type is taken off automatically.',
                     'Weekly and bi-weekly runs share out the month’s salary by days, and the month’s EPF, SOCSO, EIS and PCB are counted across its runs.',
                     'One-off run: pays only the extra lines, for example a bonus paid on another day.',
-                    'Check before completing: the run lists people it left out and why, such as someone with no salary.',
+                    'Check before completing: the run lists people it left out and why, such as someone with no salary. It also warns about arrears owed and a basic salary under the minimum wage (RM1,700 a month under the Minimum Wages Order 2024). The minimum wage warning does not stop the run: part-time workers may be paid less.',
                 ],
             },
         ],
