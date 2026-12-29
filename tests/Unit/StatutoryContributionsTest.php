@@ -177,4 +177,18 @@ class StatutoryContributionsTest extends TestCase
         // RM4,500 with a RM950 bonus: 13% of RM5,450 is RM708.50.
         $this->assertSame(['employee' => 60500, 'employer' => 70900], Epf::contribution(545000, Epf::CITIZEN, 30, 450000));
     }
+
+    /**
+     * The worked example in LHDN's "Specification for MTD Calculations Using Computerized Calculation for 2027"
+     * (updated 1 January 2027), Exhibit 5: wife working, 3 children, RM5,500 a month, RM300 of TP1 deductions in
+     * March and again in April, and an RM8,250 bonus in April.
+     */
+    public function test_pcb_matches_lhdns_2027_worked_example(): void
+    {
+        $this->assertSame(9500, Pcb::monthly(2027, 1, 3, 3, true, 0, 0, 0, 550000, 60500));
+        $this->assertSame(9500, Pcb::monthly(2027, 2, 3, 3, true, 550000, 60500, 9500, 550000, 60500));
+        $this->assertSame(9320, Pcb::monthly(2027, 3, 3, 3, true, 1100000, 121000, 19000, 550000, 60500, 30000));
+        $this->assertSame(9120, Pcb::monthly(2027, 4, 3, 3, true, 1650000, 181500, 28320, 550000, 60500, 60000));
+        $this->assertSame(66870, Pcb::monthly(2027, 4, 3, 3, true, 1650000, 181500, 28320, 550000, 60500, 60000, additional: 825000, additionalEpf: 90800));
+    }
 }

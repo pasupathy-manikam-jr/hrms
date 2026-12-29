@@ -12,7 +12,7 @@ namespace App\Support\Statutory;
  * Calculations keep two decimals (further digits are dropped); the result is rounded up to the next 5 sen and is
  * not deducted when below RM10. Non-residents pay a flat 30%. Amounts in and out are in sen.
  *
- * Additional remuneration (bonus, arrears, overtime and other pay that is not the fixed monthly pay) is taxed on
+ * Additional remuneration (bonus, arrears, commission and allowances not paid monthly) is taxed on
  * top: the year's tax with it, less the year's tax without it, all in the month it is paid.
  *
  * ponytail: no disability reliefs yet; add them with the payroll inputs that would carry them.
@@ -33,8 +33,7 @@ class Pcb
      * The rules from each year of assessment on; a year without its own entry uses the latest one before it.
      * `table` is Table 1: lower bound of P, M, R (%), B for categories 1 & 3, B for category 2.
      *
-     * 2027: Budget 2027 / Finance Bill 2026 (individual relief RM12,000; lower rates from RM70,001 to RM150,000;
-     * 30% from RM1,000,001). B is carried forward band by band from the 2026 table.
+     * 2027: LHDN's specification for 2027 (updated 1 January 2027), Table 1, with individual relief RM12,000.
      */
     private const RULES = [
         2026 => [
