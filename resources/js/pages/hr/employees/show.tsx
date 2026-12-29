@@ -44,6 +44,8 @@ type Employee = {
     marital_status: string | null;
     spouse_working: boolean;
     tax_children: number;
+    disabled: boolean;
+    spouse_disabled: boolean;
     tax_resident: boolean;
     lindung24_opt_out: boolean;
     zakat_monthly: string;
@@ -245,9 +247,14 @@ export default function EmployeeShow({
                                   'Spouse Working',
                                   t(e.spouse_working ? 'Yes' : 'No'),
                               ],
+                              [
+                                  'Spouse Disabled (OKU)',
+                                  t(e.spouse_disabled ? 'Yes' : 'No'),
+                              ],
                           ] as [string, string][])
                         : []),
                     ['Child Relief Units', e.tax_children],
+                    ['Disabled Person (OKU)', t(e.disabled ? 'Yes' : 'No')],
                     ['Tax Resident', t(e.tax_resident ? 'Yes' : 'No')],
                     [
                         'Lindung 24 Jam (SOCSO)',

@@ -113,6 +113,8 @@ class EmployeeRequest extends FormRequest
             'cp38_monthly' => __('CP38 deduction per month'),
             'cp38_until' => __('CP38 last month'),
             'tax_children' => __('child relief units'),
+            'disabled' => __('disabled person'),
+            'spouse_disabled' => __('spouse disabled'),
             'lindung24_opt_out' => __('Lindung 24 Jam'),
             'photo' => __('profile image'),
         ];
@@ -187,6 +189,8 @@ class EmployeeRequest extends FormRequest
             'marital_status' => ['nullable', Rule::in(Employee::MARITAL_STATUSES)],
             'spouse_working' => ['sometimes', 'boolean'],
             'tax_children' => ['sometimes', 'integer', 'min:0', 'max:99'],
+            'disabled' => ['sometimes', 'boolean'],
+            'spouse_disabled' => ['sometimes', 'boolean'],
             'tax_resident' => ['sometimes', 'boolean'],
             'epf_number' => ['nullable', 'string', 'regex:/^\d{5,20}$/'],
             'socso_number' => ['nullable', 'string', 'alpha_num:ascii', 'max:12'],

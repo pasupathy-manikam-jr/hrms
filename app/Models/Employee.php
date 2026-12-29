@@ -27,6 +27,8 @@ use Illuminate\Validation\ValidationException;
  * @property string|null $marital_status
  * @property bool $spouse_working
  * @property int $tax_children
+ * @property bool $disabled
+ * @property bool $spouse_disabled
  * @property bool $tax_resident
  * @property bool $lindung24_opt_out
  * @property string $zakat_monthly
@@ -39,7 +41,7 @@ use Illuminate\Validation\ValidationException;
     'address_line_1', 'address_line_2', 'city', 'state', 'country', 'postal_code',
     'emergency_contact_name', 'emergency_contact_relationship', 'emergency_contact_number',
     'bank_name', 'account_holder_name', 'account_number', 'bank_identifier_code', 'bank_branch', 'tax_payer_id', 'id_type', 'id_number',
-    'citizenship', 'marital_status', 'spouse_working', 'tax_children', 'tax_resident', 'epf_number', 'socso_number', 'lindung24_opt_out', 'zakat_monthly', 'cp38_monthly', 'cp38_until',
+    'citizenship', 'marital_status', 'spouse_working', 'tax_children', 'disabled', 'spouse_disabled', 'tax_resident', 'epf_number', 'socso_number', 'lindung24_opt_out', 'zakat_monthly', 'cp38_monthly', 'cp38_until',
 ])]
 class Employee extends Model
 {
@@ -82,6 +84,8 @@ class Employee extends Model
             'date_of_joining' => 'date:Y-m-d',
             'spouse_working' => 'boolean',
             'tax_children' => 'integer',
+            'disabled' => 'boolean',
+            'spouse_disabled' => 'boolean',
             'tax_resident' => 'boolean',
             'lindung24_opt_out' => 'boolean',
             'zakat_monthly' => 'decimal:2',
@@ -137,6 +141,35 @@ class Employee extends Model
     public function taxOpenings(): HasMany
     {
         return $this->hasMany(EmployeeTaxOpening::class);
+    }
+
+    /**
+     * @return HasMany<EmployeeTaxClaim, $this>
+     */
+    public function taxClaims(): HasMany
+    {
+        return $this->hasMany(EmployeeTaxClaim::class);
+    }
+
+    /**
+     * @return HasMany<EmployeeBenefit, $this>
+     */
+    public function benefits(): HasMany
+    {
+        return $this->hasMany(EmployeeBenefit::class);
+    }
+
+    /**
+     * Whether a completed monthly run has paid them for this month, so nothing new can change its tax.
+     */
+    public function monthIsPaid(int $year, int $month): bool
+    {
+        $start = CarbonImmutable::create($year, $month)->startOfMonth();
+
+        return Payslip::query()->where('employee_id', $this->id)
+            ->whereHas('payrollRun', fn ($run) => $run->where('status', 'completed')->where('payroll_frequency', 'monthly')
+                ->whereDate('pay_period_start', '>=', $start->toDateString())->whereDate('pay_period_start', '<=', $start->endOfMonth()->toDateString()))
+            ->exists();
     }
 
     /**

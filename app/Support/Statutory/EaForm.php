@@ -3,6 +3,7 @@
 namespace App\Support\Statutory;
 
 use App\Models\Employee;
+use App\Models\EmployeeTaxClaim;
 use App\Models\EmployeeTaxOpening;
 use App\Models\PayrollEntry;
 use App\Models\Payslip;
@@ -16,13 +17,15 @@ use App\Support\Money;
  * B1(a) is the basic salary with overtime, arrears, leave pay and absence; B1(b) is bonus and commission; B1(c) the
  * rest. Months paid before payroll moved here (an opening balance of this employer) count in B1(a).
  *
- * ponytail: payroll has no benefits in kind, accommodation or TP1 inputs yet, so B3–B6 and D4 are always zero; add
- * each with the payroll input that would carry it.
+ * B3 and B4 are benefits in kind and living accommodation, which are in no pay figure; D4 is the reliefs claimed on
+ * Form TP1 with this employer. LHDN wants zakat claimed on Form TP1 kept off Form EA (MTD specification 2027, E.15b).
+ *
+ * ponytail: B2, B5 and B6 are always zero; add each with the payroll input that would carry it.
  */
 class EaForm
 {
     /**
-     * @return array{payslips: int, salary: int, bonus: int, allowances: int, gross: int, pcb: int, cp38: int, zakat: int, epf: int, socso: int, exempt: int}|null null when no payslip was paid that year
+     * @return array{payslips: int, salary: int, bonus: int, allowances: int, gross: int, bik: int, vola: int, tp1: int, tp1_zakat: int, pcb: int, cp38: int, zakat: int, epf: int, socso: int, exempt: int}|null null when no payslip was paid that year
      */
     public static function figures(Employee $employee, int $year): ?array
     {
@@ -50,16 +53,24 @@ class EaForm
         $taxable = $sum(fn (Payslip $payslip) => $payslip->statutory['wages'] ?? Money::toCents($payslip->gross_pay)) + $opening('gross');
         $statutory = fn (string ...$keys) => $sum(fn (Payslip $payslip) => array_sum(array_map(fn ($key) => $payslip->statutory[$key] ?? 0, $keys)));
 
+        // Not those claimed with a previous employer (Form TP3).
+        $claims = $employee->taxClaims()->where('year', $year)->whereNotNull('month')->get();
+        $epf = $statutory('epf_employee') + $opening('epf');
+
         return [
             'payslips' => $payslips->count(),
             'salary' => $salary,
             'bonus' => $bonus,
             'allowances' => $taxable - $salary - $bonus,
             'gross' => $taxable,
+            'bik' => $statutory('bik'),
+            'vola' => $statutory('vola'),
+            'tp1' => $employee->tax_resident ? TaxReliefs::total($claims, Contributions::taxCategory($employee) === 2, $epf) : 0,
+            'tp1_zakat' => (int) $claims->where('item', TaxReliefs::ZAKAT)->sum(fn (EmployeeTaxClaim $claim) => Money::toCents($claim->amount)),
             'pcb' => $statutory('pcb') + $opening('pcb'),
             'cp38' => $statutory('cp38'),
             'zakat' => $statutory('zakat') + $opening('zakat'),
-            'epf' => $statutory('epf_employee') + $opening('epf'),
+            'epf' => $epf,
             // SOCSO relief covers SOCSO (with Lindung 24 Jam) and EIS contributions.
             'socso' => $statutory('socso_employee', 'skbbk', 'eis_employee'),
             'exempt' => $gross - $taxable,

@@ -80,6 +80,8 @@ $modules = [
     'hr.payslips.index' => ['hr/payslips', 'Payslips', 'manage-payslips'],
     'hr.payroll-runs.index' => ['hr/payroll-runs', 'Payroll Runs', 'manage-payroll-runs'],
     'hr.employee-salaries.index' => ['hr/employee-salaries', 'Employee Salaries', 'manage-employee-salaries'],
+    'hr.tax-claims.index' => ['hr/tax-claims', 'Tax Reliefs (TP1)', 'manage-employee-salaries'],
+    'hr.employee-benefits.index' => ['hr/employee-benefits', 'Benefits in Kind', 'manage-employee-salaries'],
     'hr.salary-components.index' => ['hr/salary-components', 'Salary Components', 'manage-salary-components'],
 
     'hr.assets.dashboard' => ['hr/assets-dashboard', 'Asset Dashboard', 'manage-assets'],

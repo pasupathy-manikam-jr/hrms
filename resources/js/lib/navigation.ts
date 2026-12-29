@@ -407,6 +407,16 @@ export const navigation: NavSection[] = [
                         permission: 'manage-employee-salaries',
                     },
                     {
+                        title: 'Tax Reliefs (TP1)',
+                        href: hr.taxClaims.index(),
+                        permission: 'manage-employee-salaries',
+                    },
+                    {
+                        title: 'Benefits in Kind',
+                        href: hr.employeeBenefits.index(),
+                        permission: 'manage-employee-salaries',
+                    },
+                    {
                         title: 'Salary Components',
                         href: hr.salaryComponents.index(),
                         permission: 'manage-salary-components',

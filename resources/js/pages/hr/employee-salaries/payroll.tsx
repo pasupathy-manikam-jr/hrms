@@ -5,6 +5,7 @@ import {
     Building2,
     Calculator,
     Clock,
+    Receipt,
     TrendingDown,
     TrendingUp,
 } from 'lucide-react';
@@ -114,11 +115,25 @@ export default function PayrollCalculation({
         ],
     ];
 
+    const taxOnly = (
+        [
+            ['Benefits in kind', 'bik'],
+            ['Living accommodation', 'vola'],
+            ['Tax reliefs claimed this month', 'reliefs'],
+            ['Tax reliefs claimed this year so far', 'reliefs_to_date'],
+        ] as const
+    )
+        .filter(([, key]) => payslip.statutory?.[key])
+        .map(([name, key]) => ({
+            name: t(name),
+            amount: (payslip.statutory![key] / 100).toFixed(2),
+        }));
+
     const lines = (
         title: string,
         icon: typeof TrendingUp,
         rows: Line[],
-        totalLabel: string,
+        totalLabel: string | null,
         total: string,
         tone: string,
     ) => {
@@ -141,12 +156,14 @@ export default function PayrollCalculation({
                             </dd>
                         </div>
                     ))}
-                    <div className="flex justify-between gap-4 pt-3 font-semibold">
-                        <dt>{t(totalLabel)}</dt>
-                        <dd className={cn('tabular-nums', tone)}>
-                            {money(Number(total))}
-                        </dd>
-                    </div>
+                    {totalLabel && (
+                        <div className="flex justify-between gap-4 pt-3 font-semibold">
+                            <dt>{t(totalLabel)}</dt>
+                            <dd className={cn('tabular-nums', tone)}>
+                                {money(Number(total))}
+                            </dd>
+                        </div>
+                    )}
                 </dl>
             </section>
         );
@@ -318,6 +335,16 @@ export default function PayrollCalculation({
                                 100
                             ).toFixed(2),
                             'text-blue-600',
+                        )}
+                    {/* LHDN keeps these off the payslip but wants them on record (section E 12 and 14). */}
+                    {taxOnly.length > 0 &&
+                        lines(
+                            'Counted in PCB only',
+                            Receipt,
+                            taxOnly,
+                            null,
+                            '',
+                            'text-muted-foreground',
                         )}
                 </div>
             </div>
