@@ -28,7 +28,11 @@ export function Breadcrumbs({
 
                             return (
                                 <Fragment key={index}>
-                                    <BreadcrumbItem>
+                                    <BreadcrumbItem
+                                        className={
+                                            isLast ? '' : 'max-sm:hidden'
+                                        }
+                                    >
                                         {isLast ? (
                                             <BreadcrumbPage>
                                                 {t(item.title)}
@@ -41,7 +45,9 @@ export function Breadcrumbs({
                                             </BreadcrumbLink>
                                         )}
                                     </BreadcrumbItem>
-                                    {!isLast && <BreadcrumbSeparator />}
+                                    {!isLast && (
+                                        <BreadcrumbSeparator className="max-sm:hidden" />
+                                    )}
                                 </Fragment>
                             );
                         })}
