@@ -32,5 +32,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="SALES_WHATSAPP" value=""/>
+        <env name="SALES_EMAIL" value=""/>
     </php>
 </phpunit>
