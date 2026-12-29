@@ -55,6 +55,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Sales Page
+    |--------------------------------------------------------------------------
+    |
+    | With a WhatsApp number or an email here, the home page becomes the sales
+    | page and sends enquiries straight there. They are not stored in the app,
+    | because anyone with a public demo login could read them.
+    |
+    */
+
+    'sales' => [
+        'whatsapp' => env('SALES_WHATSAPP'),
+        'email' => env('SALES_EMAIL'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Application URL
     |--------------------------------------------------------------------------
     |

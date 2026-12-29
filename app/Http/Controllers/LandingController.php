@@ -8,8 +8,12 @@ use App\Models\LandingPageSetting;
 use App\Models\NewsletterSubscriber;
 use App\Models\Setting;
 use App\Support\HtmlSanitizer;
+use App\Support\Money;
+use App\Support\Statutory\SamplePayslip;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -20,6 +24,15 @@ class LandingController extends Controller
      */
     public function home(): Response|RedirectResponse
     {
+        if ($contact = array_filter(config('app.sales'))) {
+            return Inertia::render('sales', [
+                'whatsapp' => preg_replace('/\D/', '', $contact['whatsapp'] ?? ''),
+                'email' => $contact['email'] ?? '',
+                'demo' => (bool) config('app.demo_logins'),
+                'payslip' => SamplePayslip::january2027(650000, 300000, 'married_working', 2),
+            ]);
+        }
+
         if (! Setting::get('landingPageEnabled')) {
             return redirect()->route('login');
         }
@@ -28,6 +41,21 @@ class LandingController extends Controller
             'landing' => LandingPageSetting::content(),
             'customPages' => CustomPage::links(),
         ]);
+    }
+
+    /**
+     * The sales page's payslip for the figures a visitor typed.
+     */
+    public function samplePayslip(Request $request): JsonResponse
+    {
+        $input = $request->validate([
+            'salary' => ['required', 'numeric', 'between:0,100000'],
+            'bonus' => ['required', 'numeric', 'between:0,500000'],
+            'family' => ['required', Rule::in(SamplePayslip::FAMILIES)],
+            'children' => ['required', 'integer', 'between:0,15'],
+        ]);
+
+        return response()->json(SamplePayslip::january2027(Money::toCents($input['salary']), Money::toCents($input['bonus']), $input['family'], (int) $input['children']));
     }
 
     /**

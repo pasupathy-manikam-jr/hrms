@@ -11,6 +11,9 @@ recruitment, performance, training, assets, meetings, documents and contracts â€
 | HR       | hr@example.com       | `Zx123456` |
 | Employee | employee@example.com | `Zx123456` |
 
+On the site that sells the app, set `SALES_WHATSAPP` (e.g. `60123456789`) and/or `SALES_EMAIL` in `.env`: the home page becomes a
+sales page with a live 2027 payslip, and its buttons go straight to those contacts. Other sites keep the editable landing page.
+
 Built with Laravel 13, Inertia 3, React 19, Tailwind CSS 4 and shadcn/ui.
 
 ---

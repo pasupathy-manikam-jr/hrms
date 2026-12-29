@@ -18,6 +18,7 @@ void createInertiaApp({
         switch (true) {
             case name === 'welcome' ||
                 name === 'custom-page' ||
+                name === 'sales' ||
                 name.startsWith('career/'):
                 return null;
             case name.startsWith('auth/'):

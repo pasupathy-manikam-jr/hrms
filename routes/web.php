@@ -7,6 +7,7 @@ use App\Http\Controllers\LocaleController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [LandingController::class, 'home'])->name('home');
+Route::get('sample-payslip', [LandingController::class, 'samplePayslip'])->middleware('throttle:60,1')->name('sample-payslip');
 Route::get('page/{slug}', [LandingController::class, 'page'])->name('custom-page.show');
 
 Route::post('locale', [LocaleController::class, 'update'])->name('locale.update');
