@@ -79,6 +79,8 @@ class PayrollCalculationTest extends TestCase
         $pending = $this->employee('3100.00');
         $gone = $this->employee('3100.00', ['employee_status' => 'terminated']);
         $undated = $this->employee('3100.00', ['employee_status' => 'terminated']);
+        $stillActive = $this->employee('3100.00');
+        Termination::factory()->create(['employee_id' => $stillActive->id, 'termination_date' => '2026-06-30', 'status' => 'completed']);
         Termination::factory()->create(['employee_id' => $terminated->id, 'termination_date' => '2026-07-10', 'status' => 'completed']);
         Resignation::factory()->create(['employee_id' => $resigned->id, 'last_working_day' => '2026-07-20', 'status' => 'approved']);
         Resignation::factory()->create(['employee_id' => $pending->id, 'last_working_day' => '2026-07-20', 'status' => 'pending']);
@@ -91,7 +93,9 @@ class PayrollCalculationTest extends TestCase
         $this->assertSame('3100.00', $this->pay($run, $pending)->basic_salary);
         $this->assertNull($this->pay($run, $gone));
         $this->assertNull($this->pay($run, $undated));
-        $this->assertSame([$undated->id], array_column($run->notices(), 'employee_id'));
+        $this->assertNull($this->pay($run, $stillActive));
+        $this->assertSame([$undated->id, $stillActive->id], array_column($run->notices(), 'employee_id'));
+        $this->assertStringContainsString('Left on 30/06/2026 but still marked active', $run->notices()[1]['reason']);
 
         // Late pay still reaches someone who has left.
         $run = $this->makeRun('2026-08-01');

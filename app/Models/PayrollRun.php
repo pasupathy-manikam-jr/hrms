@@ -235,18 +235,19 @@ class PayrollRun extends Model
                 ->whereNotIn('id', $this->payslips()->select('employee_id'))
                 ->with(['user:id,name', 'terminations', 'resignations'])
                 ->addSelect(['has_salary' => EmployeeSalary::query()->selectRaw('count(*)')->whereColumn('employee_id', 'employees.id')->where('is_active', true)])
+                ->orderBy('id')
                 ->get()
                 ->each(function (Employee $employee) use (&$notices) {
                     $lastDay = $employee->lastDay();
                     $reason = match (true) {
-                        $lastDay && $lastDay->lt($this->pay_period_start) => null,
+                        $lastDay && $lastDay->lt($this->pay_period_start) => $employee->employee_status === 'terminated' ? null : 'Left on :date but still marked :status: correct the leaving record or the status.',
                         ! $lastDay && $employee->employee_status === 'terminated' => 'Terminated without a last day: add the termination or resignation.',
                         ! $employee->getAttribute('has_salary') => 'No active salary.',
                         default => 'Not in this run yet: process it again.',
                     };
 
                     if ($reason !== null) {
-                        $notices[] = ['employee_id' => $employee->id, 'name' => $employee->user->name, 'reason' => __($reason)];
+                        $notices[] = ['employee_id' => $employee->id, 'name' => $employee->user->name, 'reason' => __($reason, ['date' => $lastDay?->format('d/m/Y'), 'status' => $employee->employee_status])];
                     }
                 });
         }

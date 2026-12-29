@@ -2335,5 +2335,6 @@
     "Unpaid leave (:days days)": "Cuti tanpa gaji (:days hari)",
     "Unused leave pay": "Bayaran cuti tidak digunakan",
     "Year-to-date figures saved.": "Angka tahun setakat ini disimpan.",
-    "Zakat so far": "Zakat setakat ini"
+    "Zakat so far": "Zakat setakat ini",
+    "Left on :date but still marked :status: correct the leaving record or the status.": "Berhenti pada :date tetapi masih bertanda :status: betulkan rekod berhenti atau statusnya."
 }
