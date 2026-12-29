@@ -29,7 +29,7 @@ class PayrollCheckTest extends TestCase
     public function test_it_compares_january_with_the_last_payslip_and_saves_nothing(): void
     {
         $this->employee('5000.00');
-        $weekly = $this->employee('1200.00', null);
+        $this->employee('1200.00', null);
         $december = $this->makeRun('2026-12-01', '2026-12-31');
         $december->process();
         $december->forceFill(['status' => 'completed'])->save();
@@ -37,7 +37,7 @@ class PayrollCheckTest extends TestCase
         // RM5,000: no PCB in December, the only month paid in 2026, and RM95.00 in January.
         $this->artisan('payroll:check', ['month' => '2027-01'])
             ->expectsOutputToContain('-95.00')
-            ->expectsOutputToContain('Basic salary looks too low for a month: enter the monthly amount, not a daily or weekly wage. '.$weekly->user->name)
+            ->expectsOutputToContain('Basic salary of RM1,200.00 a month is under the minimum wage of RM1,700.00.')
             ->expectsOutputToContain('No marital status recorded')
             ->expectsOutputToContain('Nothing was saved.')
             ->assertSuccessful();

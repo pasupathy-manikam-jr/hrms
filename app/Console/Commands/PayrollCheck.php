@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Models\Employee;
-use App\Models\EmployeeSalary;
 use App\Models\PayrollRun;
 use App\Models\Payslip;
 use App\Support\Money;
@@ -20,9 +19,6 @@ class PayrollCheck extends Command
     protected $signature = 'payroll:check {month? : The month to work out, e.g. 2027-01 (default: this month)}';
 
     protected $description = 'Preview a month\'s payroll against the last completed payslips, without saving anything';
-
-    /** Below this a full month's basic salary is under the minimum wage, or is a daily or weekly wage. */
-    private const LOW_BASIC = 170000;
 
     public function handle(): int
     {
@@ -105,12 +101,6 @@ class PayrollCheck extends Command
                 $problems['Deductions are more than the pay.'][] = $name;
             }
         }
-
-        EmployeeSalary::query()->where('is_active', true)->whereIn('employee_id', $payslips->pluck('employee_id'))->with('employee.user:id,name')->get()
-            ->filter(fn (EmployeeSalary $salary) => Money::toCents($salary->basic_salary) < self::LOW_BASIC)
-            ->each(function (EmployeeSalary $salary) use (&$problems) {
-                $problems['Basic salary looks too low for a month: enter the monthly amount, not a daily or weekly wage.'][] = "{$salary->employee->user->name} ({$salary->basic_salary})";
-            });
 
         $weekly = PayrollRun::query()->whereIn('payroll_frequency', ['weekly', 'biweekly'])->whereDate('pay_period_start', '>=', $start->subMonths(6)->toDateString())->count();
 

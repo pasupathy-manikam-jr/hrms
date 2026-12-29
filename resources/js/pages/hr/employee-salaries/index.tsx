@@ -8,6 +8,7 @@ import {
     Plus,
     SquarePen,
     Trash2,
+    TrendingUp,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -45,13 +46,22 @@ type Component = {
     percentage_of_basic: string | null;
 };
 
-type EmployeeSalary = {
+/** One salary of an employee, from its start date until the next one starts. */
+type Salary = {
     id: number;
     employee_id: number;
+    /** Null for the first salary, which applies from the beginning. */
+    effective_from: string | null;
     basic_salary: string;
     is_active: boolean;
     notes: string | null;
     components: Component[];
+};
+
+/** The salary in force today. */
+type EmployeeSalary = Salary & {
+    /** All of the employee's salaries, newest first. */
+    history: Salary[];
     gross_pay: string;
     total_deductions: string;
     net_pay: string;
@@ -72,6 +82,7 @@ type EmployeeSalary = {
 
 const blank = {
     employee_id: '' as number | '',
+    effective_from: '',
     basic_salary: '',
     component_ids: [] as number[],
     is_active: true,
@@ -95,24 +106,31 @@ export default function EmployeeSalaries({
     const { money, date } = useFormat();
     const can = useCan();
     const url = salaryRoutes.index();
-    const [editing, setEditing] = useState<EmployeeSalary | null>(null);
+    const [editing, setEditing] = useState<Salary | null>(null);
+    // A new salary from a start date, next to the one in `editing`.
+    const [changing, setChanging] = useState(false);
     const [formOpen, setFormOpen] = useState(false);
+    const [removing, setRemoving] = useState<Salary | null>(null);
     const [deleting, setDeleting] = useState<EmployeeSalary | null>(null);
     const [viewing, setViewing] = useState<EmployeeSalary | null>(null);
     const [opening, setOpening] = useState<EmployeeSalary | null>(null);
     const form = useForm(blank);
 
-    const openForm = (salary: EmployeeSalary | null) => {
+    const openForm = (salary: Salary | null, change = false) => {
         setEditing(salary);
+        setChanging(change);
         form.clearErrors();
         form.setData(
             salary
                 ? {
                       employee_id: salary.employee_id,
+                      effective_from: change
+                          ? ''
+                          : (salary.effective_from ?? ''),
                       basic_salary: salary.basic_salary,
                       component_ids: salary.components.map((c) => c.id),
                       is_active: salary.is_active,
-                      notes: salary.notes ?? '',
+                      notes: change ? '' : (salary.notes ?? ''),
                   }
                 : blank,
         );
@@ -121,9 +139,23 @@ export default function EmployeeSalaries({
 
     const submit = () =>
         form.submit(
-            editing ? salaryRoutes.update(editing.id) : salaryRoutes.store(),
-            { preserveScroll: true, onSuccess: () => setFormOpen(false) },
+            !editing
+                ? salaryRoutes.store()
+                : changing
+                  ? salaryRoutes.change(editing.id)
+                  : salaryRoutes.update(editing.id),
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setFormOpen(false);
+                    setViewing(null);
+                },
+            },
         );
+
+    /** The next salary that has not started yet. */
+    const upcoming = (salary: EmployeeSalary) =>
+        salary.history[salary.history.findIndex((h) => h.id === salary.id) - 1];
 
     const toggleComponent = (id: number, checked: boolean) =>
         form.setData(
@@ -151,9 +183,19 @@ export default function EmployeeSalaries({
             label: 'Basic Salary',
             sortable: true,
             render: (s) => (
-                <span className="font-medium text-emerald-600">
-                    {money(Number(s.basic_salary))}
-                </span>
+                <div>
+                    <span className="font-medium text-emerald-600">
+                        {money(Number(s.basic_salary))}
+                    </span>
+                    {upcoming(s) && (
+                        <div className="text-xs text-muted-foreground">
+                            {t(':amount from :date', {
+                                amount: money(Number(upcoming(s).basic_salary)),
+                                date: date(upcoming(s).effective_from ?? ''),
+                            })}
+                        </div>
+                    )}
+                </div>
             ),
         },
         {
@@ -225,6 +267,15 @@ export default function EmployeeSalaries({
                             </Button>
                             {canEdit && (
                                 <>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={t('Change Salary')}
+                                        title={t('Change Salary')}
+                                        onClick={() => openForm(salary, true)}
+                                    >
+                                        <TrendingUp />
+                                    </Button>
                                     <Button
                                         variant="ghost"
                                         size="icon"
@@ -306,7 +357,20 @@ export default function EmployeeSalaries({
             <FormDialog
                 open={formOpen}
                 onOpenChange={setFormOpen}
-                title={editing ? 'Edit Employee Salary' : 'Add Employee Salary'}
+                title={
+                    changing
+                        ? 'Change Salary'
+                        : editing
+                          ? 'Edit Employee Salary'
+                          : 'Add Employee Salary'
+                }
+                description={
+                    changing
+                        ? 'The new salary applies from its start date and the old one stays on record. A start date in the middle of a pay period pays each part by its calendar days.'
+                        : editing
+                          ? 'For corrections. To give a rise, use Change Salary, so the old salary stays on record.'
+                          : undefined
+                }
                 onSubmit={(e) => {
                     e.preventDefault();
                     submit();
@@ -314,33 +378,59 @@ export default function EmployeeSalaries({
                 processing={form.processing}
             >
                 <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="grid gap-2">
-                        <Label htmlFor="salary-employee">
-                            {t('Employee')}
-                            <span className="text-destructive">*</span>
-                        </Label>
-                        <SelectField
-                            id="salary-employee"
-                            required
-                            value={form.data.employee_id}
-                            onChange={(e) =>
-                                form.setData(
-                                    'employee_id',
-                                    e.target.value
-                                        ? Number(e.target.value)
-                                        : '',
-                                )
-                            }
-                        >
-                            <option value="">{t('Select Employee')}</option>
-                            {employees.map((employee) => (
-                                <option key={employee.id} value={employee.id}>
-                                    {employee.name} ({employee.employee_id})
-                                </option>
-                            ))}
-                        </SelectField>
-                        <InputError message={form.errors.employee_id} />
-                    </div>
+                    {!changing && (
+                        <div className="grid gap-2">
+                            <Label htmlFor="salary-employee">
+                                {t('Employee')}
+                                <span className="text-destructive">*</span>
+                            </Label>
+                            <SelectField
+                                id="salary-employee"
+                                required
+                                value={form.data.employee_id}
+                                onChange={(e) =>
+                                    form.setData(
+                                        'employee_id',
+                                        e.target.value
+                                            ? Number(e.target.value)
+                                            : '',
+                                    )
+                                }
+                            >
+                                <option value="">{t('Select Employee')}</option>
+                                {employees.map((employee) => (
+                                    <option
+                                        key={employee.id}
+                                        value={employee.id}
+                                    >
+                                        {employee.name} ({employee.employee_id})
+                                    </option>
+                                ))}
+                            </SelectField>
+                            <InputError message={form.errors.employee_id} />
+                        </div>
+                    )}
+                    {(changing || editing?.effective_from) && (
+                        <div className="grid gap-2">
+                            <Label htmlFor="salary-from">
+                                {t('Start Date')}
+                                <span className="text-destructive">*</span>
+                            </Label>
+                            <Input
+                                id="salary-from"
+                                type="date"
+                                required
+                                value={form.data.effective_from}
+                                onChange={(e) =>
+                                    form.setData(
+                                        'effective_from',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                            <InputError message={form.errors.effective_from} />
+                        </div>
+                    )}
                     <div className="grid gap-2">
                         <Label htmlFor="salary-basic">
                             {t('Basic Salary')}
@@ -417,16 +507,18 @@ export default function EmployeeSalaries({
                         />
                         <InputError message={form.errors.notes} />
                     </div>
-                    <div className="flex items-center gap-3">
-                        <Switch
-                            id="salary-active"
-                            checked={form.data.is_active}
-                            onCheckedChange={(checked) =>
-                                form.setData('is_active', checked)
-                            }
-                        />
-                        <Label htmlFor="salary-active">{t('Active')}</Label>
-                    </div>
+                    {!changing && (
+                        <div className="flex items-center gap-3">
+                            <Switch
+                                id="salary-active"
+                                checked={form.data.is_active}
+                                onCheckedChange={(checked) =>
+                                    form.setData('is_active', checked)
+                                }
+                            />
+                            <Label htmlFor="salary-active">{t('Active')}</Label>
+                        </div>
+                    )}
                 </div>
             </FormDialog>
 
@@ -472,6 +564,19 @@ export default function EmployeeSalaries({
                                       : t('Basic only'),
                                   true,
                               ],
+                              [
+                                  'Salary History',
+                                  <SalaryHistory
+                                      key="history"
+                                      salaries={viewing.history}
+                                      currentId={viewing.id}
+                                      onEdit={canEdit ? openForm : undefined}
+                                      onRemove={
+                                          canEdit ? setRemoving : undefined
+                                      }
+                                  />,
+                                  true,
+                              ],
                           ]
                         : []
                 }
@@ -480,7 +585,7 @@ export default function EmployeeSalaries({
             <ConfirmDialog
                 open={deleting !== null}
                 onOpenChange={(open) => !open && setDeleting(null)}
-                description="This employee salary will be permanently deleted."
+                description="This employee's salary and its history will be permanently deleted."
                 onConfirm={() =>
                     deleting &&
                     router.delete(salaryRoutes.destroy(deleting.id), {
@@ -489,7 +594,91 @@ export default function EmployeeSalaries({
                     })
                 }
             />
+
+            <ConfirmDialog
+                open={removing !== null}
+                onOpenChange={(open) => !open && setRemoving(null)}
+                description="This salary change will be removed and the salary before it applies again."
+                onConfirm={() =>
+                    removing &&
+                    router.delete(salaryRoutes.destroyChange(removing.id), {
+                        preserveScroll: true,
+                        onSuccess: () => {
+                            setRemoving(null);
+                            setViewing(null);
+                        },
+                    })
+                }
+            />
         </>
+    );
+}
+
+function SalaryHistory({
+    salaries,
+    currentId,
+    onEdit,
+    onRemove,
+}: {
+    salaries: Salary[];
+    currentId: number;
+    onEdit?: (salary: Salary) => void;
+    onRemove?: (salary: Salary) => void;
+}) {
+    const { t } = useTranslation();
+    const { money, date } = useFormat();
+
+    return (
+        <ul className="divide-y rounded-lg border">
+            {salaries.map((salary) => (
+                <li key={salary.id} className="flex items-center gap-2 p-3">
+                    <div className="min-w-0 flex-1">
+                        <div>
+                            {money(Number(salary.basic_salary))}{' '}
+                            <span className="font-normal text-muted-foreground">
+                                {salary.effective_from
+                                    ? t('from :date', {
+                                          date: date(salary.effective_from),
+                                      })
+                                    : t('from the start')}
+                                {salary.id === currentId &&
+                                    ` · ${t('in force today')}`}
+                            </span>
+                        </div>
+                        <div className="text-xs font-normal text-muted-foreground">
+                            {[
+                                salary.components
+                                    .map((c) => c.name)
+                                    .join(', ') || t('Basic only'),
+                                salary.notes,
+                            ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </div>
+                    </div>
+                    {onEdit && (
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={t('Edit')}
+                            onClick={() => onEdit(salary)}
+                        >
+                            <SquarePen />
+                        </Button>
+                    )}
+                    {onRemove && salary.effective_from && (
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={t('Remove')}
+                            onClick={() => onRemove(salary)}
+                        >
+                            <Trash2 />
+                        </Button>
+                    )}
+                </li>
+            ))}
+        </ul>
     );
 }
 

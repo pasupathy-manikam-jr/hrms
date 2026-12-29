@@ -99,7 +99,8 @@ Built with Laravel 13, Inertia 3, React 19, Tailwind CSS 4 and shadcn/ui.
 ### Payroll
 
 - Salary components — earnings or deductions, fixed or percentage of basic, lockable.
-- Employee salaries with a **payroll calculation** page (earnings, deductions, attendance summary).
+- Employee salaries with a start date for every rise and the history kept, and a **payroll calculation** page
+  (earnings, deductions, attendance summary).
 - Tax reliefs from LHDN **Form TP1 / TP3** with yearly limits, disability reliefs, and **benefits in kind / living accommodation** in the monthly tax (PCB).
 - Monthly payroll runs: process, review and complete; payslips per employee, browsable by month.
 
