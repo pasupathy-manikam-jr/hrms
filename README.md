@@ -183,3 +183,6 @@ branch (`main` + compiled assets); the server then runs:
 ```bash
 cd ~/hrms && bash scripts/deploy.sh
 ```
+
+Before a month's payroll, `php artisan payroll:check 2027-01` works out everyone's pay for that month beside their last
+completed payslip and lists what to correct first. It saves nothing.
