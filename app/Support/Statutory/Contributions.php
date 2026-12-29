@@ -3,6 +3,8 @@
 namespace App\Support\Statutory;
 
 use App\Models\Employee;
+use App\Models\EmployeeBenefit;
+use App\Models\EmployeeTaxClaim;
 use App\Models\EmployeeTaxOpening;
 use App\Models\PayrollRun;
 use App\Models\Payslip;
@@ -12,7 +14,8 @@ use Carbon\CarbonInterface;
 /**
  * One employee's statutory deductions and employer contributions for a month: EPF, SOCSO (with Lindung 24 Jam),
  * EIS and PCB, plus zakat through salary (which reduces PCB) and any LHDN CP38 instruction. PCB uses what earlier
- * payslips this year already paid. Amounts are in sen.
+ * payslips this year already paid, the reliefs claimed so far (TaxReliefs) and the month's benefits in kind.
+ * Amounts are in sen.
  */
 class Contributions
 {
@@ -20,7 +23,7 @@ class Contributions
     private const BASES = ['normal', 'additional', 'epf_wages', 'epf_additional', 'epf_bonus', 'socso_wages'];
 
     /** What has already been taken in the month's earlier runs. */
-    private const TAKEN = ['epf_employee', 'epf_employer', 'socso_employee', 'socso_employer', 'skbbk', 'eis_employee', 'eis_employer', 'pcb', 'zakat', 'cp38'];
+    private const TAKEN = ['epf_employee', 'epf_employer', 'socso_employee', 'socso_employer', 'skbbk', 'eis_employee', 'eis_employer', 'pcb', 'zakat', 'cp38', 'bik', 'vola', 'benefits'];
 
     /**
      * The amounts for one payslip. Contributions are monthly: a second run in the same month (weekly pay, a one-off
@@ -31,8 +34,11 @@ class Contributions
      * parts of epf_wages that are additional remuneration and a bonus. $available is the pay left for deductions:
      * zakat and CP38 are taken only as far as it goes, the rest in the month's later runs (`short` is what is left).
      *
+     * Kept for Form EA and audit, not on the payslip: `bik` and `vola` are what benefits in kind and living
+     * accommodation were worth, `benefits` what PCB taxed of them; `reliefs` (LP1) and `reliefs_to_date` (ΣLP + LP1).
+     *
      * @param  array{normal: int, additional: int, epf_wages: int, epf_additional: int, epf_bonus: int, socso_wages: int}  $wages
-     * @return array{wages: int, normal: int, additional: int, epf_wages: int, epf_additional: int, epf_bonus: int, socso_wages: int, epf_employee: int, epf_employer: int, socso_employee: int, socso_employer: int, skbbk: int, eis_employee: int, eis_employer: int, pcb: int, socso_category: int, pcb_category: int, zakat: int, cp38: int, short: int}
+     * @return array{wages: int, normal: int, additional: int, epf_wages: int, epf_additional: int, epf_bonus: int, socso_wages: int, epf_employee: int, epf_employer: int, socso_employee: int, socso_employer: int, skbbk: int, eis_employee: int, eis_employer: int, pcb: int, socso_category: int, pcb_category: int, zakat: int, cp38: int, short: int, bik: int, vola: int, benefits: int, reliefs: int, reliefs_to_date: int}
      */
     public static function for(Employee $employee, array $wages, CarbonInterface $month, ?PayrollRun $run = null, int $available = PHP_INT_MAX): array
     {
@@ -56,14 +62,30 @@ class Contributions
         $available -= $left($epf['employee'], 'epf_employee') + $left($socso['employee'], 'socso_employee')
             + $left($socso['skbbk'], 'skbbk') + $left($eis, 'eis_employee');
 
+        // Benefits in kind are part of the month's normal pay for PCB only (Y1).
+        $benefits = $employee->benefits->where('year', $month->year);
+        $worth = fn (string $kind) => (int) $benefits->where('kind', $kind)->sum(fn (EmployeeBenefit $benefit) => $benefit->in($month->month)['worth']);
+        $taxedBenefits = $left((int) $benefits->sum(fn (EmployeeBenefit $benefit) => $benefit->in($month->month)['taxed']), 'benefits');
+
+        // Claims up to this month; those from a previous employer (Form TP3) have no month and always count.
+        $claims = $employee->taxClaims->filter(fn (EmployeeTaxClaim $claim) => $claim->year === $month->year && (int) $claim->month <= $month->month);
+        $claimsBefore = $claims->filter(fn (EmployeeTaxClaim $claim) => $claim->month !== $month->month);
+        $reliefs = fn ($claims) => $employee->tax_resident ? TaxReliefs::total($claims, $category === 2, $earlier['epf'] + $epf['employee']) : 0;
+        $ownZakat = fn ($claims) => (int) $claims->where('item', TaxReliefs::ZAKAT)->sum(fn (EmployeeTaxClaim $claim) => Money::toCents($claim->amount));
+
         // Zakat and CP38 are monthly amounts.
         $zakatDue = $left(Money::toCents($employee->zakat_monthly), 'zakat');
         $zakat = max(0, min($zakatDue, $available));
         $pcb = $left(Pcb::monthly(
             $month->year, $month->month, $category, (int) $employee->tax_children, (bool) $employee->tax_resident,
-            $earlier['wages'], $earlier['epf'], $earlier['pcb'], $total['normal'], $epfOnNormal,
-            zakatToDate: $earlier['zakat'], zakat: $before['zakat'] + $zakat,
+            $earlier['wages'], $earlier['epf'], $earlier['pcb'], $total['normal'] + $before['benefits'] + $taxedBenefits, $epfOnNormal,
+            otherReliefs: $reliefs($claims),
+            zakatToDate: $earlier['zakat'] + $ownZakat($claimsBefore),
+            zakat: $before['zakat'] + $zakat + $ownZakat($claims) - $ownZakat($claimsBefore),
             additional: $total['additional'], additionalEpf: $epf['employee'] - $epfOnNormal,
+            disabled: (bool) $employee->disabled,
+            // A further deduction, on top of the spouse relief (section E 14(i)f), so only with it.
+            spouseDisabled: $category === 2 && $employee->spouse_disabled,
         ), 'pcb');
         $cp38Due = $left($employee->cp38_until && $employee->cp38_until->gte($month) ? Money::toCents($employee->cp38_monthly) : 0, 'cp38');
         $cp38 = max(0, min($cp38Due, $available - $zakat - $pcb));
@@ -85,6 +107,11 @@ class Contributions
             'zakat' => $zakat,
             'cp38' => $cp38,
             'short' => $zakatDue - $zakat + $cp38Due - $cp38,
+            'bik' => $left($worth('bik'), 'bik'),
+            'vola' => $left($worth('vola'), 'vola'),
+            'benefits' => $taxedBenefits,
+            'reliefs' => $reliefs($claims) - $reliefs($claimsBefore),
+            'reliefs_to_date' => $reliefs($claims),
         ];
     }
 
@@ -129,7 +156,7 @@ class Contributions
     }
 
     /**
-     * `year`: pay, employee EPF, PCB and zakat of the earlier months of the year, with any opening balance.
+     * `year`: pay (with taxed benefits), employee EPF, PCB and zakat of the earlier months of the year, with any opening balance.
      * `month`: the bases and deductions of this month's other runs that are completed or come before this one.
      *
      * @return array{year: array{wages: int, epf: int, pcb: int, zakat: int}, month: array<string, int>}
@@ -159,7 +186,7 @@ class Contributions
             $wages = $statutory['wages'] ?? Money::toCents($payslip->gross_pay);
 
             if ($start < $month->toDateString()) {
-                $year['wages'] += $wages;
+                $year['wages'] += $wages + ($statutory['benefits'] ?? 0);
                 $year['epf'] += $statutory['epf_employee'] ?? 0;
                 $year['pcb'] += $statutory['pcb'] ?? 0;
                 $year['zakat'] += $statutory['zakat'] ?? 0;

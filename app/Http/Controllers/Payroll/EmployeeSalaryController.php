@@ -31,7 +31,7 @@ class EmployeeSalaryController extends Controller
 
         $query = EmployeeSalary::query()
             ->visibleTo($user)
-            ->with(['employee:id,user_id,employee_id,gender,date_of_birth,id_type,citizenship,marital_status,spouse_working,tax_children,tax_resident,lindung24_opt_out', 'employee.user:id,name,email,avatar_path', 'employee.taxOpenings', 'components'])
+            ->with(['employee:id,user_id,employee_id,gender,date_of_birth,id_type,citizenship,marital_status,spouse_working,tax_children,disabled,spouse_disabled,tax_resident,lindung24_opt_out', 'employee.user:id,name,email,avatar_path', 'employee.taxOpenings', 'employee.taxClaims', 'employee.benefits', 'components'])
             ->when($request->integer('employee_id'), fn ($q, $id) => $q->where('employee_id', $id))
             ->when($search, fn ($q) => $q->whereHas('employee', fn ($e) => $e
                 ->where('employee_id', 'like', "%{$search}%")

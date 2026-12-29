@@ -85,6 +85,8 @@ const blank = {
     marital_status: 'single',
     spouse_working: '1',
     tax_children: '0',
+    disabled: '0',
+    spouse_disabled: '0',
     tax_resident: '1',
     epf_number: '',
     socso_number: '',
@@ -166,6 +168,8 @@ const STEPS: {
             'marital_status',
             'spouse_working',
             'tax_children',
+            'disabled',
+            'spouse_disabled',
             'tax_resident',
             'epf_number',
             'socso_number',
@@ -222,6 +226,8 @@ export default function EmployeeForm({
                 (employee.marital_status as string | null) ?? 'single',
             tax_children: String(employee.tax_children ?? 0),
             // Yes/No selects hold '1' / '0'.
+            disabled: employee.disabled ? '1' : '0',
+            spouse_disabled: employee.spouse_disabled ? '1' : '0',
             spouse_working: employee.spouse_working === false ? '0' : '1',
             tax_resident: employee.tax_resident === false ? '0' : '1',
             lindung24_opt_out: employee.lindung24_opt_out ? '1' : '0',
@@ -321,10 +327,12 @@ export default function EmployeeForm({
         {
             required = true,
             empty,
+            hint,
             onChange = (value: string) => form.setData(key, value),
         }: {
             required?: boolean;
             empty?: string;
+            hint?: string;
             onChange?: (value: string) => void;
         } = {},
     ) =>
@@ -345,7 +353,7 @@ export default function EmployeeForm({
                     </option>
                 ))}
             </SelectField>,
-            { required },
+            { required, hint },
         );
 
     const yesNo = [
@@ -607,6 +615,15 @@ export default function EmployeeForm({
                 text('tax_children', 'Child Relief Units', {
                     type: 'number',
                     hint: 'Per LHDN: 1 per child under 18; 4 for a child 18+ in diploma/degree study or a disabled child; 8 for a disabled child in higher study. For a single employee, only an adopted child.',
+                })}
+            {select('disabled', 'Disabled Person (OKU)', yesNo, {
+                required: false,
+                hint: 'Takes another RM7,000 a year off the income PCB is worked out on.',
+            })}
+            {form.data.marital_status === 'married' &&
+                select('spouse_disabled', 'Spouse Disabled (OKU)', yesNo, {
+                    required: false,
+                    hint: 'RM6,000 a year, on top of the spouse relief, so only when the spouse is not working.',
                 })}
             {select('tax_resident', 'Tax Resident', yesNo, {
                 required: false,

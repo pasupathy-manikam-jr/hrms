@@ -62,11 +62,11 @@
         <tr><td></td><td>(e) Skim Opsyen Saham Pekerja (ESOS) / <span class="en">Employee Share Option Scheme</span></td><td class="amt">0.00</td></tr>
         <tr><td></td><td>(f) Ganjaran / <span class="en">Gratuity</span></td><td class="amt">0.00</td></tr>
         <tr><td class="no">2.</td><td>Butiran bayaran tunggakan dan lain-lain bagi tahun terdahulu / <span class="en">Arrears and others for preceding years</span></td><td class="amt">0.00</td></tr>
-        <tr><td class="no">3.</td><td>Manfaat berupa barangan / <span class="en">Benefits in kind</span></td><td class="amt">0.00</td></tr>
-        <tr><td class="no">4.</td><td>Nilai tempat kediaman / <span class="en">Value of living accommodation</span></td><td class="amt">0.00</td></tr>
+        <tr><td class="no">3.</td><td>Manfaat berupa barangan / <span class="en">Benefits in kind</span></td><td class="amt">{{ $rm($figures['bik']) }}</td></tr>
+        <tr><td class="no">4.</td><td>Nilai tempat kediaman / <span class="en">Value of living accommodation</span></td><td class="amt">{{ $rm($figures['vola']) }}</td></tr>
         <tr><td class="no">5.</td><td>Bayaran balik daripada kumpulan wang yang tidak diluluskan / <span class="en">Refund from unapproved pension or provident fund</span></td><td class="amt">0.00</td></tr>
         <tr><td class="no">6.</td><td>Pampasan kerana kehilangan pekerjaan / <span class="en">Compensation for loss of employment</span></td><td class="amt">0.00</td></tr>
-        <tr class="total"><td></td><td>JUMLAH / <span class="en">TOTAL</span></td><td class="amt">{{ $rm($figures['gross']) }}</td></tr>
+        <tr class="total"><td></td><td>JUMLAH / <span class="en">TOTAL</span></td><td class="amt">{{ $rm($figures['gross'] + $figures['bik'] + $figures['vola']) }}</td></tr>
     </table>
 
     <h2>C. PENCEN DAN LAIN-LAIN / <span class="en">PENSION AND OTHERS</span> (RM)</h2>
@@ -80,7 +80,7 @@
         <tr><td class="no">1.</td><td>Potongan cukai bulanan (PCB) yang dibayar kepada LHDNM / <span class="en">Monthly tax deductions (MTD) remitted to LHDNM</span></td><td class="amt">{{ $rm($figures['pcb']) }}</td></tr>
         <tr><td class="no">2.</td><td>Arahan potongan CP38 / <span class="en">CP38 deductions</span></td><td class="amt">{{ $rm($figures['cp38']) }}</td></tr>
         <tr><td class="no">3.</td><td>Zakat yang dibayar melalui potongan gaji / <span class="en">Zakat paid via salary deduction</span></td><td class="amt">{{ $rm($figures['zakat']) }}</td></tr>
-        <tr><td class="no">4.</td><td>Jumlah tuntutan potongan oleh pekerja melalui Borang TP1 / <span class="en">Total claim for deduction by employee via Form TP1</span></td><td class="amt">0.00</td></tr>
+        <tr><td class="no">4.</td><td>Jumlah tuntutan potongan oleh pekerja melalui Borang TP1 / <span class="en">Total claim for deduction by employee via Form TP1</span></td><td class="amt">{{ $rm($figures['tp1']) }}</td></tr>
         <tr><td class="no">5.</td><td>Bilangan anak yang layak untuk pelepasan cukai / <span class="en">Number of children qualified for tax relief</span></td><td class="amt">{{ $employee->tax_children }}</td></tr>
     </table>
 

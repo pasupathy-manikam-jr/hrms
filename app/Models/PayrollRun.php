@@ -117,7 +117,7 @@ class PayrollRun extends Model
             ->whereHas('employee', fn ($q) => $q->whereIn('employee_status', ['active', 'probation', 'terminated'])
                 ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', $this->pay_period_end->toDateString())))
             ->when($this->payroll_frequency === 'one_off', fn ($q) => $q->whereIn('employee_id', $this->entries()->select('employee_id')))
-            ->with(['components', 'employee.terminations', 'employee.resignations', 'employee.taxOpenings'])
+            ->with(['components', 'employee.terminations', 'employee.resignations', 'employee.taxOpenings', 'employee.taxClaims', 'employee.benefits'])
             ->orderBy('employee_id')
             ->get()
             ->filter(function (EmployeeSalary $salary) {

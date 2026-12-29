@@ -226,7 +226,7 @@ const CHAPTERS: Chapter[] = [
                     'PCB: LHDN’s computerised formula, with the reliefs and rates of the year the wages belong to (2026, and the new ones from January 2027), using the employee’s category (single; married with a non-working spouse; married with a working spouse, divorced, widowed, or single with children), child relief units and what earlier payslips this year already paid. Non-residents pay a flat 30%. Amounts are rounded up to 5 sen and not deducted below RM10.',
                     'Zakat paid through salary comes off that month’s PCB (PCB never goes below zero). CP38 is an extra amount LHDN orders you to deduct; it is shown as its own payslip line and is not part of PCB.',
                     'Bonus, irregular commission and other extra pay is taxed with LHDN’s additional-remuneration formula: the whole tax on it is taken once, in the month it is paid.',
-                    'Not yet included: Form TP1 reliefs and disability reliefs.',
+                    'Reliefs claimed on Form TP1, disability reliefs and benefits in kind also count: see “Tax reliefs (Form TP1)” and “Benefits in kind” below.',
                 ],
             },
             {
@@ -235,7 +235,7 @@ const CHAPTERS: Chapter[] = [
                 steps: [
                     'Settings → Statutory Settings: enter the SOCSO employer code (12 characters, e.g. E1300001111G), the SSM registration number, the EPF employer number and the LHDN employer number (E number, e.g. E 1234567890), then Save Changes.',
                     'Employees → Edit → Banking step: enter the Income Tax No. (e.g. IG12345678090) and the EPF Member No.',
-                    'On the same step, under “Statutory (EPF, SOCSO, EIS, PCB)”, set citizenship, marital status, spouse working, child relief units, tax residence and Lindung 24 Jam.',
+                    'On the same step, under “Statutory (EPF, SOCSO, EIS, PCB)”, set citizenship, marital status, spouse working, child relief units, disabled person (OKU), disabled spouse, tax residence and Lindung 24 Jam.',
                     'Foreign workers: enter their SOCSO Foreign Worker No. (SSFW / SSFDW number). Everyone else is identified by the MyKad number on the Personal step, which must have 12 digits.',
                     'If the employee pays zakat through salary, enter Zakat per Month (RM).',
                     'If LHDN sends a CP38 notice for the employee, enter CP38 per Month (RM) and CP38 Last Month from the notice. Deductions stop automatically after that month.',
@@ -269,6 +269,33 @@ const CHAPTERS: Chapter[] = [
                 body: 'Give each employee a basic salary and the components that apply to them. The chart icon opens the Payroll Calculation page with that month’s earnings, deductions, the employer’s EPF/SOCSO/EIS contributions and the attendance summary.',
                 steps: [
                     'For someone who joined during the year, or whose earlier months were paid outside this system, click the clock icon and enter the pay, EPF, PCB and zakat so far (from Form TP3 or the old payroll). Without it the rest of the year’s PCB is too low.',
+                ],
+            },
+            {
+                title: 'Tax reliefs (Form TP1)',
+                body: 'Employees may ask for their reliefs (parents’ medical bills, books, insurance, SSPN…) to lower the monthly tax instead of waiting for their yearly return, by giving you LHDN’s Form TP1. Menu: Payroll Management → Tax Reliefs (TP1).',
+                steps: [
+                    'Click “Add Claim”, choose the employee, year, month and relief, and enter the amount. Enter one claim per line of the form, then process that month’s payroll run.',
+                    'The yearly limits are LHDN’s, for each item and for the items that share a limit. A claim over the limit is refused, with how much is left.',
+                    'Someone who joined this year: choose “Previous employer (TP3)” as the month for the reliefs Form TP3 says they already claimed. They count towards the tax and towards the limits.',
+                    'If the month is already paid, enter the claim for the next month. The rest of the year’s tax counts it in full, so nothing is lost.',
+                    'Voluntary EPF shares its RM4,000 with the EPF taken from salary, so it counts for less as the year goes on. Alimony cannot be claimed with the spouse relief.',
+                    'SOCSO and EIS taken from salary are not claimed automatically: enter them if the employee puts them on the form.',
+                    'Zakat paid directly to the zakat authority is entered here too; it comes off that month’s PCB. The exemption for the Umrah departure levy is not included.',
+                    'Check the receipts and conditions yourself. Some reliefs are allowed only once every 2 or 3 years (breastfeeding equipment, food waste machines, CCTV), which the system does not check.',
+                    'Export downloads the list of claims. Reliefs do not appear on the payslip; the Payroll Calculation page shows what was counted.',
+                ],
+            },
+            {
+                title: 'Benefits in kind and living accommodation',
+                body: 'A company car, housing or another benefit is taxed with the monthly pay but never paid out. Menu: Payroll Management → Benefits in Kind.',
+                steps: [
+                    'Work out the taxable value for the year from LHDN’s public rulings, leaving out what is exempt.',
+                    'Click “Add Benefit” and enter the employee, type, first and last month, and either the value per month or the total, which is divided over the months.',
+                    'It raises that month’s PCB only. Gross pay, net pay, EPF and SOCSO stay the same, it is not on the payslip, and Form EA shows it on its own line.',
+                    'Each benefit ends with the year. Enter it again in January.',
+                    'If the first month is already paid, start from the next month and enter the total for the year.',
+                    'If someone leaves early or gives the benefit back, delete it before processing the next run; the months already paid keep it.',
                 ],
             },
             {
