@@ -125,6 +125,10 @@ class UserController extends Controller
             return $this->toast('error', __('At least one active user must keep the Company role.'));
         }
 
+        if ($user->employee?->hasBeenPaid()) {
+            return $this->toast('error', __('This user has payslips, which must be kept. Set the user to inactive instead.'));
+        }
+
         $user->delete();
 
         return $this->done(__('User deleted successfully.'));

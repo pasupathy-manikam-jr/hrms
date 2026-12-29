@@ -165,6 +165,10 @@ class EmployeeController extends Controller
         $this->authorizeRecord($request, $employee);
         abort_if($employee->user_id === $request->user()?->id, 403, __('You cannot delete your own account here.'));
 
+        if ($employee->hasBeenPaid()) {
+            return $this->toast('error', __('This employee has payslips, which must be kept. Add a termination or resignation, or set the status to Inactive.'));
+        }
+
         // Deleting the user cascades to the employee row.
         DB::transaction(fn () => $employee->user->delete());
 

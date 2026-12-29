@@ -21,6 +21,7 @@ use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Sanctum\HasApiTokens;
+use LogicException;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -86,6 +87,17 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function isActive(): bool
     {
         return $this->status !== 'inactive';
+    }
+
+    /**
+     * The database deletes an employee's payslips with their user, so nothing may delete someone who has been paid.
+     */
+    protected static function booted(): void
+    {
+        // A block, not an arrow function: returning false would cancel every delete.
+        static::deleting(function (self $user): void {
+            throw_if($user->employee()->first()?->hasBeenPaid(), LogicException::class, 'A user with payslips cannot be deleted.');
+        });
     }
 
     /**

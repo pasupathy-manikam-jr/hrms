@@ -6,11 +6,15 @@ use App\Models\Department;
 use App\Models\Designation;
 use App\Models\DocumentType;
 use App\Models\Employee;
+use App\Models\EmployeeSalary;
+use App\Models\PayrollRun;
+use App\Models\Payslip;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use LogicException;
 use Tests\TestCase;
 
 class EmployeeTest extends TestCase
@@ -136,6 +140,34 @@ class EmployeeTest extends TestCase
         $this->delete(route('hr.employees.destroy', $employee));
         $this->assertModelMissing($employee);
         $this->assertModelMissing($user);
+    }
+
+    public function test_an_employee_with_a_completed_payslip_cannot_be_deleted()
+    {
+        $employee = Employee::factory()->create(['date_of_joining' => '2020-01-01']);
+        EmployeeSalary::factory()->create(['employee_id' => $employee->id, 'basic_salary' => '5000.00']);
+        $run = PayrollRun::factory()->create(['payroll_frequency' => 'monthly', 'pay_period_start' => '2027-01-01', 'pay_period_end' => '2027-01-31']);
+        $run->process();
+        $run->forceFill(['status' => 'completed'])->save();
+        $payslip = Payslip::query()->where('employee_id', $employee->id)->sole();
+
+        $this->actingAs($this->userWithRole());
+        $this->delete(route('hr.employees.destroy', $employee))->assertSessionHas('inertia.flash_data.toast.type', 'error');
+
+        // Someone whose Employee role was swapped for another is managed under Users.
+        $employee->user->syncRoles(['hr']);
+        $this->delete(route('users.destroy', $employee->user))->assertSessionHas('inertia.flash_data.toast.type', 'error');
+
+        // Nothing else in the code can delete them either.
+        try {
+            $employee->user->delete();
+            $this->fail('A paid employee was deleted.');
+        } catch (LogicException) {
+        }
+
+        $this->assertModelExists($employee);
+        $this->assertModelExists($employee->user);
+        $this->assertModelExists($payslip);
     }
 
     public function test_permissions_are_enforced()

@@ -643,8 +643,6 @@
     "Delete Folder": "Padam Folder",
     "Delete Meeting Type": "Padam Jenis Mesyuarat",
     "Delete Record": "Padam Rekod",
-    "Delete account": "Padam akaun",
-    "Delete your account and all of its resources": "Padam akaun anda dan semua sumbernya",
     "Demo Login Credentials": "Kelayakan Log Masuk Demo",
     "Department": "Jabatan",
     "Department Transfer": "Pemindahan Jabatan",
@@ -2479,5 +2477,7 @@
     "from the start": "dari mula",
     "in force today": "berkuat kuasa hari ini",
     "Salary changed in this period": "Gaji berubah dalam tempoh ini",
-    ":from – :to: :days days at :monthly a month = :amount": ":from – :to: :days hari pada :monthly sebulan = :amount"
+    ":from – :to: :days days at :monthly a month = :amount": ":from – :to: :days hari pada :monthly sebulan = :amount",
+    "This employee has payslips, which must be kept. Add a termination or resignation, or set the status to Inactive.": "Pekerja ini mempunyai slip gaji yang mesti disimpan. Tambah penamatan atau peletakan jawatan, atau tukar status kepada Tidak Aktif.",
+    "This user has payslips, which must be kept. Set the user to inactive instead.": "Pengguna ini mempunyai slip gaji yang mesti disimpan. Tukar pengguna ini kepada tidak aktif."
 }

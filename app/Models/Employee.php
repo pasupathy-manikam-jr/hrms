@@ -120,6 +120,14 @@ class Employee extends Model
     }
 
     /**
+     * Whether a completed payroll run paid them: their payslips must be kept, so they can no longer be deleted.
+     */
+    public function hasBeenPaid(): bool
+    {
+        return Payslip::query()->where('employee_id', $this->id)->whereHas('payrollRun', fn ($q) => $q->where('status', 'completed'))->exists();
+    }
+
+    /**
      * @return HasMany<Termination, $this>
      */
     public function terminations(): HasMany
