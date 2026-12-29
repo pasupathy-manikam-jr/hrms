@@ -36,11 +36,12 @@ class StatutoryContributionsTest extends TestCase
         $this->assertSame(90000, Pcb::monthly(2026, 5, 1, 0, false, 0, 0, 0, 300000, 0));
         // Below RM10 a month nothing is deducted.
         $this->assertSame(0, Pcb::monthly(2026, 1, 1, 0, true, 0, 0, 0, 250000, 27500));
-        // A non-working spouse (category 2) lowers the deduction against category 3; children are ignored when single.
+        // A non-working spouse (category 2) lowers the deduction against category 3; child relief counts
+        // whenever it is entered (LHDN's category 3 names a single person with an adopted child).
         $married = Pcb::monthly(2026, 1, 2, 0, true, 0, 0, 0, 800000, 88000);
-        $single = Pcb::monthly(2026, 1, 1, 2, true, 0, 0, 0, 800000, 88000);
+        $single = Pcb::monthly(2026, 1, 1, 0, true, 0, 0, 0, 800000, 88000);
         $this->assertLessThan($single, $married);
-        $this->assertSame($single, Pcb::monthly(2026, 1, 1, 0, true, 0, 0, 0, 800000, 88000));
+        $this->assertSame(Pcb::monthly(2026, 1, 3, 2, true, 0, 0, 0, 800000, 88000), Pcb::monthly(2026, 1, 1, 2, true, 0, 0, 0, 800000, 88000));
         $this->assertSame(0, $married % 5, 'rounded to 5 sen');
     }
 

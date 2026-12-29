@@ -105,7 +105,7 @@ class Pcb
 
         $reliefs = $rules['individual_relief']
             + ($category === 2 ? self::SPOUSE_RELIEF : 0)
-            + ($category === 1 ? 0 : self::CHILD_RELIEF * $children)
+            + self::CHILD_RELIEF * $children
             + $otherReliefs / 100;
 
         $yearTax = fn (float $k2, float $extra) => self::tax(

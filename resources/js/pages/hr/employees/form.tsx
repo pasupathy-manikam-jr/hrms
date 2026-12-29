@@ -606,7 +606,7 @@ export default function EmployeeForm({
             {form.data.marital_status !== 'single' &&
                 text('tax_children', 'Child Relief Units', {
                     type: 'number',
-                    hint: 'Per LHDN: 1 per child under 18; 4 for a child 18+ in diploma/degree study or a disabled child; 8 for a disabled child in higher study.',
+                    hint: 'Per LHDN: 1 per child under 18; 4 for a child 18+ in diploma/degree study or a disabled child; 8 for a disabled child in higher study. For a single employee, only an adopted child.',
                 })}
             {select('tax_resident', 'Tax Resident', yesNo, {
                 required: false,

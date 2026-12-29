@@ -376,4 +376,52 @@ class PayrollCalculationTest extends TestCase
         // RM5,000: SOCSO 86.65 / 24.75, EIS 9.90 each, Lindung 24 Jam 37.15.
         $this->assertStringContainsString('092026        500000  8665  2475  0990  0990  3715', $lines[0]);
     }
+
+    /**
+     * LHDN counts overtime and commission paid every month as normal pay, and irregular commission as additional pay.
+     */
+    public function test_overtime_and_monthly_commission_are_taxed_as_normal_pay(): void
+    {
+        $tax = function (string $kind): int {
+            $employee = $this->employee('6000.00');
+            $run = $this->makeRun('2026-01-01');
+            $run->entries()->create(['employee_id' => $employee->id, 'kind' => $kind, 'amount' => '1000.00']);
+
+            return $this->pay($run, $employee)->statutory['pcb'];
+        };
+
+        $this->assertSame(32420, $tax('overtime'));
+        $this->assertSame($this->pay($this->makeRun('2026-01-01'), $this->employee('7000.00'))->statutory['pcb'], $tax('commission_monthly'));
+        $this->assertNotSame($tax('commission_monthly'), $tax('commission'));
+    }
+
+    public function test_a_single_employee_with_children_gets_the_child_relief(): void
+    {
+        $this->assertSame(45085, $this->pay($this->makeRun('2026-01-01'), $this->employee('8000.00', ['tax_children' => 2]))->statutory['pcb']);
+    }
+
+    public function test_a_week_without_a_paid_day_pays_exactly_nothing(): void
+    {
+        $employee = $this->employee('5900.00');
+        $type = LeaveType::factory()->create(['is_paid' => false]);
+        LeaveApplication::factory()->create(['employee_id' => $employee->id, 'leave_type_id' => $type->id, 'start_date' => '2027-04-23', 'end_date' => '2027-04-29', 'status' => 'approved']);
+
+        $this->assertSame('0.00', $this->pay($this->makeRun('2027-04-23', '2027-04-29', 'weekly'), $employee)->gross_pay);
+    }
+
+    /**
+     * RM4,960 is paid at 13%; a later RM100 allowance takes the month over RM5,000, so the month's employer EPF is RM612.
+     */
+    public function test_later_pay_over_rm5000_lowers_the_months_employer_epf(): void
+    {
+        $employee = $this->employee('4960.00');
+        $monthly = $this->makeRun('2026-01-01');
+        $first = $this->pay($monthly, $employee)->statutory['epf_employer'];
+        $monthly->forceFill(['status' => 'completed'])->save();
+        $extra = $this->makeRun('2026-01-31', '2026-01-31', 'one_off');
+        $extra->entries()->create(['employee_id' => $employee->id, 'kind' => 'allowance', 'amount' => '100.00']);
+
+        $this->assertSame(64500, $first);
+        $this->assertSame(61200, $first + $this->pay($extra, $employee)->statutory['epf_employer']);
+    }
 }

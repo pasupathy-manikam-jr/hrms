@@ -185,10 +185,14 @@ class PayrollRun extends Model
         return [
             'employed' => $between($from, $to),
             'period' => $between($start, $end),
-            // In a monthly run the days left to pay are rounded once, so pay and leave always add up.
-            'unpaid' => fn (int $amount): int => $monthly && $unpaidDays !== []
-                ? $between($from, $to)($amount) - (int) round($amount * ((int) $from->diffInDays($to) + 1 - count($unpaidDays)) / $days)
-                : $this->payForDays($amount, $unpaidDays),
+            // The days left to pay are rounded once in a monthly run, and none left pays nothing in any run.
+            'unpaid' => function (int $amount) use ($between, $from, $to, $monthly, $days, $unpaidDays): int {
+                $paidDays = (int) $from->diffInDays($to) + 1 - count($unpaidDays);
+
+                return $unpaidDays !== [] && ($monthly || $paidDays === 0)
+                    ? $between($from, $to)($amount) - (int) round($amount * $paidDays / $days)
+                    : $this->payForDays($amount, $unpaidDays);
+            },
             'unpaid_days' => count($unpaidDays),
         ];
     }
@@ -202,13 +206,9 @@ class PayrollRun extends Model
     public function payForDays(int $monthly, array $days): int
     {
         $period = (int) $this->pay_period_start->diffInDays($this->pay_period_end) + 1;
-        $share = 0.0;
+        $byLength = array_count_values(array_map(fn (CarbonInterface $day) => $this->payroll_frequency === 'monthly' ? $period : $day->daysInMonth, $days));
 
-        foreach ($days as $day) {
-            $share += $monthly / ($this->payroll_frequency === 'monthly' ? $period : $day->daysInMonth);
-        }
-
-        return (int) round($share);
+        return array_sum(array_map(fn (int $length, int $count) => (int) round($monthly * $count / $length), array_keys($byLength), $byLength));
     }
 
     /**
