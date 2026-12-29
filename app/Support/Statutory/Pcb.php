@@ -12,8 +12,10 @@ namespace App\Support\Statutory;
  * Calculations keep two decimals (further digits are dropped); the result is rounded up to the next 5 sen and is
  * not deducted when below RM10. Non-residents pay a flat 30%. Amounts in and out are in sen.
  *
- * ponytail: no disability reliefs or the additional-remuneration (bonus) formula yet; add them with the payroll
- * inputs that would carry them.
+ * Additional remuneration (bonus, arrears, overtime and other pay that is not the fixed monthly pay) is taxed on
+ * top: the year's tax with it, less the year's tax without it, all in the month it is paid.
+ *
+ * ponytail: no disability reliefs yet; add them with the payroll inputs that would carry them.
  */
 class Pcb
 {
@@ -80,14 +82,16 @@ class Pcb
      * @param  int  $otherReliefs  ΣLP + LP1: other allowable deductions claimed this year, e.g. on Form TP1 (sen)
      * @param  int  $zakatToDate  Z: zakat paid through salary earlier this year (sen)
      * @param  int  $zakat  zakat paid through salary this month (sen); it comes off this month's MTD
+     * @param  int  $additional  Yt: this month's additional remuneration (sen)
+     * @param  int  $additionalEpf  Kt: employee EPF on it (sen)
      */
     public static function monthly(
         int $year, int $month, int $category, int $children, bool $resident,
         int $grossToDate, int $epfToDate, int $pcbToDate, int $gross, int $epf, int $otherReliefs = 0,
-        int $zakatToDate = 0, int $zakat = 0,
+        int $zakatToDate = 0, int $zakat = 0, int $additional = 0, int $additionalEpf = 0,
     ): int {
         if (! $resident) {
-            return self::finalise($gross * 0.30 / 100);
+            return self::finalise(($gross + $additional) * 0.30 / 100);
         }
 
         $rules = self::rules($year);
@@ -95,7 +99,8 @@ class Pcb
         $limit = self::EPF_RELIEF_LIMIT;
         $k = min($epfToDate / 100, $limit);
         $k1 = min($epf / 100, $limit - $k);
-        $k2 = $n > 0 ? min($k1, self::truncate(($limit - ($k + $k1)) / $n)) : 0;
+        $kt = min($additionalEpf / 100, $limit - $k - $k1);
+        $future = fn (float $epfSoFar) => $n > 0 ? min($k1, self::truncate(($limit - $epfSoFar) / $n)) : 0;
         $y1 = $gross / 100;
 
         $reliefs = $rules['individual_relief']
@@ -103,9 +108,20 @@ class Pcb
             + ($category === 1 ? 0 : self::CHILD_RELIEF * $children)
             + $otherReliefs / 100;
 
-        $chargeable = self::truncate(($grossToDate / 100 - $k) + ($y1 - $k1) + self::truncate(($y1 - $k2) * $n) - $reliefs);
+        $yearTax = fn (float $k2, float $extra) => self::tax(
+            self::truncate(($grossToDate / 100 - $k) + ($y1 - $k1) + self::truncate(($y1 - $k2) * $n) + $extra - $reliefs),
+            $category, $rules['table'],
+        );
 
-        $mtd = self::finalise((self::tax($chargeable, $category, $rules['table']) - ($zakatToDate + $pcbToDate) / 100) / ($n + 1));
+        $paid = ($zakatToDate + $pcbToDate) / 100;
+        $normal = ($yearTax($future($k + $k1), 0) - $paid) / ($n + 1);
+        $mtd = self::finalise($normal);
+
+        if ($additional > 0) {
+            // The year's tax without the additional remuneration: paid so far plus the normal MTD for the months left.
+            $without = $paid + max(0, self::truncate($normal)) * ($n + 1);
+            $mtd += self::finalise($yearTax($future($k + $k1 + $kt), $additional / 100 - $kt) - $without);
+        }
 
         return max(0, (int) ceil(($mtd - $zakat) / 5) * 5);
     }

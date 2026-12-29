@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Payroll;
 
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
+use App\Models\EmployeeSalary;
+use App\Models\PayrollEntry;
 use App\Models\PayrollRun;
 use App\Models\Setting;
 use App\Support\Csv;
@@ -60,6 +62,15 @@ class PayrollRunController extends Controller
     {
         return Inertia::render('hr/payroll-runs/show', [
             'payrollRun' => $payrollRun,
+            'notices' => $payrollRun->status === 'draft' && $payrollRun->employee_count > 0 ? $payrollRun->notices() : [],
+            'entries' => $payrollRun->entries()->with('employee.user:id,name')->orderBy('employee_id')->orderBy('id')->get()
+                ->map(fn (PayrollEntry $entry) => [
+                    ...$entry->only('id', 'kind', 'amount', 'from_attendance'), 'label' => $entry->label(), 'employee' => $entry->employee->user->name,
+                ]),
+            'entryKinds' => collect(PayrollEntry::KINDS)->map(fn ($kind) => $kind['label']),
+            'employees' => $payrollRun->isLocked() ? [] : Employee::query()->join('users', 'users.id', '=', 'employees.user_id')
+                ->whereIn('employees.id', EmployeeSalary::query()->where('is_active', true)->select('employee_id'))
+                ->orderBy('users.name')->get(['employees.id', 'users.name', 'employees.employee_id']),
             'payslips' => $payrollRun->payslips()
                 ->with(['employee:id,user_id,employee_id,gender,designation_id', 'employee.user:id,name,email,avatar_path', 'employee.designation:id,name'])
                 ->orderBy('id')
@@ -210,6 +221,10 @@ class PayrollRunController extends Controller
             return $this->locked();
         }
 
+        if ($other = $payrollRun->overlappingRun()) {
+            return $this->toast('error', __('":title" already pays part of this period. Delete it or change the dates first.', ['title' => $other->title]));
+        }
+
         $payrollRun->process();
 
         return $this->done(__('Payroll processed: :count payslips generated.', ['count' => $payrollRun->employee_count]));
@@ -223,6 +238,10 @@ class PayrollRunController extends Controller
 
         if (! $payrollRun->payslips()->exists()) {
             return $this->toast('error', __('Process the payroll run before completing it.'));
+        }
+
+        if ($payrollRun->payslips()->where('net_pay', '<', 0)->exists()) {
+            return $this->toast('error', __('Some payslips have more deductions than pay. Fix them before completing the run.'));
         }
 
         $payrollRun->forceFill(['status' => 'completed'])->save();

@@ -15,9 +15,12 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $calculation_type
  * @property string $default_amount
  * @property string|null $percentage_of_basic
+ * @property bool $is_taxable
+ * @property bool $subject_to_epf
+ * @property bool $subject_to_socso
  * @property string $status
  */
-#[Fillable(['name', 'description', 'type', 'calculation_type', 'default_amount', 'percentage_of_basic', 'is_taxable', 'is_mandatory', 'status'])]
+#[Fillable(['name', 'description', 'type', 'calculation_type', 'default_amount', 'percentage_of_basic', 'is_taxable', 'subject_to_epf', 'subject_to_socso', 'is_mandatory', 'status'])]
 class SalaryComponent extends Model
 {
     /** @use HasFactory<SalaryComponentFactory> */
@@ -38,6 +41,8 @@ class SalaryComponent extends Model
             'default_amount' => 'decimal:2',
             'percentage_of_basic' => 'decimal:2',
             'is_taxable' => 'boolean',
+            'subject_to_epf' => 'boolean',
+            'subject_to_socso' => 'boolean',
             'is_mandatory' => 'boolean',
         ];
     }

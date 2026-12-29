@@ -56,7 +56,7 @@
     <h2>B. PENDAPATAN PENGGAJIAN, MANFAAT DAN TEMPAT KEDIAMAN / <span class="en">EMPLOYMENT INCOME, BENEFITS AND LIVING ACCOMMODATION</span> (RM)</h2>
     <table class="lines">
         <tr><td class="no">1.</td><td>(a) Gaji kasar, upah atau gaji cuti (termasuk gaji lebih masa) / <span class="en">Gross salary, wages or leave pay (including overtime pay)</span></td><td class="amt">{{ $rm($figures['salary']) }}</td></tr>
-        <tr><td></td><td>(b) Fi (termasuk fi pengarah), komisen atau bonus / <span class="en">Fees (including director fees), commission or bonus</span></td><td class="amt">0.00</td></tr>
+        <tr><td></td><td>(b) Fi (termasuk fi pengarah), komisen atau bonus / <span class="en">Fees (including director fees), commission or bonus</span></td><td class="amt">{{ $rm($figures['bonus']) }}</td></tr>
         <tr><td></td><td>(c) Tip kasar, perkuisit, penerimaan sagu hati atau elaun-elaun lain / <span class="en">Gross tips, perquisites, awards/rewards or other allowances</span></td><td class="amt">{{ $rm($figures['allowances']) }}</td></tr>
         <tr><td></td><td>(d) Cukai pendapatan yang dibayar oleh majikan / <span class="en">Income tax borne by the employer</span></td><td class="amt">0.00</td></tr>
         <tr><td></td><td>(e) Skim Opsyen Saham Pekerja (ESOS) / <span class="en">Employee Share Option Scheme</span></td><td class="amt">0.00</td></tr>

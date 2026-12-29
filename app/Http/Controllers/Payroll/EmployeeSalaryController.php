@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\Employee;
 use App\Models\EmployeeSalary;
+use App\Models\EmployeeTaxOpening;
 use App\Models\LeaveApplication;
 use App\Models\PayrollRun;
 use App\Models\Payslip;
@@ -30,7 +31,7 @@ class EmployeeSalaryController extends Controller
 
         $query = EmployeeSalary::query()
             ->visibleTo($user)
-            ->with(['employee:id,user_id,employee_id,gender,date_of_birth,id_type,citizenship,marital_status,spouse_working,tax_children,tax_resident,lindung24_opt_out', 'employee.user:id,name,email,avatar_path', 'components'])
+            ->with(['employee:id,user_id,employee_id,gender,date_of_birth,id_type,citizenship,marital_status,spouse_working,tax_children,tax_resident,lindung24_opt_out', 'employee.user:id,name,email,avatar_path', 'employee.taxOpenings', 'components'])
             ->when($request->integer('employee_id'), fn ($q, $id) => $q->where('employee_id', $id))
             ->when($search, fn ($q) => $q->whereHas('employee', fn ($e) => $e
                 ->where('employee_id', 'like', "%{$search}%")
@@ -80,6 +81,34 @@ class EmployeeSalaryController extends Controller
         $employeeSalary->update(['is_active' => ! $employeeSalary->is_active]);
 
         return $this->done(__('Employee salary status updated.'));
+    }
+
+    /**
+     * Save the year-to-date figures the employee brings along; all zero removes them.
+     */
+    public function opening(Request $request, EmployeeSalary $employeeSalary): RedirectResponse
+    {
+        $this->authorizeVisible($request, $employeeSalary);
+        $amount = ['required', 'decimal:0,2', 'min:0', 'max:9999999999'];
+        $data = $request->validate([
+            'year' => ['required', 'integer', 'between:2020,'.(now()->year + 1)],
+            'previous_employer' => ['required', 'boolean'],
+            'gross' => $amount,
+            'epf' => [...$amount, 'lte:gross'],
+            'pcb' => [...$amount, 'lte:gross'],
+            'zakat' => $amount,
+        ]);
+
+        $key = ['employee_id' => $employeeSalary->employee_id, ...Arr::only($data, ['year', 'previous_employer'])];
+        $figures = Arr::only($data, ['gross', 'epf', 'pcb', 'zakat']);
+
+        if (array_sum($figures) > 0) {
+            EmployeeTaxOpening::updateOrCreate($key, $figures);
+        } else {
+            EmployeeTaxOpening::query()->where($key)->delete();
+        }
+
+        return $this->done(__('Year-to-date figures saved.'));
     }
 
     /**

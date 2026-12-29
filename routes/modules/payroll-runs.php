@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Payroll\PayrollEntryController;
 use App\Http\Controllers\Payroll\PayrollRunController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,5 +21,10 @@ Route::middleware(['auth', 'verified', 'permission:manage-payroll-runs'])
         Route::put('{payrollRun}', 'update')->middleware('permission:edit-payroll-runs')->name('update');
         Route::post('{payrollRun}/process', 'process')->middleware('permission:process-payroll-runs')->name('process');
         Route::post('{payrollRun}/complete', 'complete')->middleware('permission:process-payroll-runs')->name('complete');
+        Route::controller(PayrollEntryController::class)->middleware('permission:edit-payroll-runs')->name('entries.')->group(function () {
+            Route::post('{payrollRun}/entries', 'store')->name('store');
+            Route::post('{payrollRun}/entries/attendance', 'attendance')->name('attendance');
+            Route::delete('{payrollRun}/entries/{entry}', 'destroy')->scopeBindings()->name('destroy');
+        });
         Route::delete('{payrollRun}', 'destroy')->middleware('permission:delete-payroll-runs')->name('destroy');
     });

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Database\Factories\EmployeeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -99,6 +100,43 @@ class Employee extends Model
         if (! $user->can('manage-any-employees')) {
             $query->where('user_id', $user->can('manage-own-employees') ? $user->id : 0);
         }
+    }
+
+    /**
+     * Their last day with the company: an approved termination's date or an approved resignation's last working day,
+     * ignoring any from before they (re)joined. Null while nothing is approved.
+     */
+    public function lastDay(): ?CarbonImmutable
+    {
+        $dates = $this->terminations->whereIn('status', ['in progress', 'completed'])->pluck('termination_date')
+            ->concat($this->resignations->whereIn('status', ['approved', 'completed'])->pluck('last_working_day'))
+            ->filter(fn ($date) => $date && (! $this->date_of_joining || $date->gte($this->date_of_joining)));
+
+        return $dates->isEmpty() ? null : CarbonImmutable::parse($dates->max());
+    }
+
+    /**
+     * @return HasMany<Termination, $this>
+     */
+    public function terminations(): HasMany
+    {
+        return $this->hasMany(Termination::class);
+    }
+
+    /**
+     * @return HasMany<Resignation, $this>
+     */
+    public function resignations(): HasMany
+    {
+        return $this->hasMany(Resignation::class);
+    }
+
+    /**
+     * @return HasMany<EmployeeTaxOpening, $this>
+     */
+    public function taxOpenings(): HasMany
+    {
+        return $this->hasMany(EmployeeTaxOpening::class);
     }
 
     /**

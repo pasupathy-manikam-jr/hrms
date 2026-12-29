@@ -8,6 +8,8 @@
             "default_amount": "0.00",
             "percentage_of_basic": "10.00",
             "is_taxable": true,
+            "subject_to_epf": true,
+            "subject_to_socso": true,
             "is_mandatory": false,
             "status": "active"
         },
@@ -19,6 +21,8 @@
             "default_amount": "300.00",
             "percentage_of_basic": null,
             "is_taxable": false,
+            "subject_to_epf": false,
+            "subject_to_socso": false,
             "is_mandatory": false,
             "status": "active"
         },
@@ -30,6 +34,8 @@
             "default_amount": "150.00",
             "percentage_of_basic": null,
             "is_taxable": false,
+            "subject_to_epf": false,
+            "subject_to_socso": false,
             "is_mandatory": false,
             "status": "active"
         },
@@ -41,6 +47,8 @@
             "default_amount": "350.00",
             "percentage_of_basic": null,
             "is_taxable": true,
+            "subject_to_epf": true,
+            "subject_to_socso": true,
             "is_mandatory": false,
             "status": "active"
         },
@@ -52,6 +60,8 @@
             "default_amount": "500.00",
             "percentage_of_basic": null,
             "is_taxable": true,
+            "subject_to_epf": true,
+            "subject_to_socso": true,
             "is_mandatory": false,
             "status": "active"
         },
@@ -63,6 +73,8 @@
             "default_amount": "300.00",
             "percentage_of_basic": null,
             "is_taxable": false,
+            "subject_to_epf": false,
+            "subject_to_socso": false,
             "is_mandatory": false,
             "status": "active"
         }

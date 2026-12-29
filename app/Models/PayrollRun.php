@@ -3,8 +3,11 @@
 namespace App\Models;
 
 use App\Support\Money;
+use Carbon\CarbonImmutable;
+use Closure;
 use Database\Factories\PayrollRunFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,6 +18,7 @@ use LogicException;
 /**
  * @property int $id
  * @property string $title
+ * @property string $payroll_frequency
  * @property Carbon $pay_period_start
  * @property Carbon $pay_period_end
  * @property Carbon $pay_date
@@ -30,9 +34,13 @@ class PayrollRun extends Model
     /** @use HasFactory<PayrollRunFactory> */
     use HasFactory;
 
+    /** @var Collection<int, LeaveApplication>|null */
+    private ?Collection $unpaidLeave = null;
+
     public const STATUSES = ['draft', 'processing', 'completed', 'cancelled'];
 
-    public const FREQUENCIES = ['weekly', 'biweekly', 'monthly'];
+    /** A one-off run pays only its entries (a bonus, a final settlement), no basic salary. */
+    public const FREQUENCIES = ['weekly', 'biweekly', 'monthly', 'one_off'];
 
     /**
      * @return array<string, string>
@@ -59,8 +67,8 @@ class PayrollRun extends Model
     }
 
     /**
-     * (Re)generate one payslip per active employee (joined by the period end) with an active salary, and store the totals.
-     * Idempotent: the run's previous payslips are replaced, never duplicated.
+     * (Re)generate one payslip per employee with an active salary who worked in the period: on probation too, and
+     * leavers up to their last day. Idempotent: the run's previous payslips are replaced, never duplicated.
      */
     public function process(): void
     {
@@ -68,19 +76,13 @@ class PayrollRun extends Model
 
         DB::transaction(function () {
             $this->payslips()->delete();
+            $this->load('entries');
 
-            $salaries = EmployeeSalary::query()
-                ->where('is_active', true)
-                ->whereHas('employee', fn ($q) => $q->where('employee_status', 'active')
-                    ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhere('date_of_joining', '<=', $this->pay_period_end->toDateString())))
-                ->with(['components', 'employee'])
-                ->orderBy('employee_id')
-                ->get();
-
+            $salaries = $this->salaries();
             $totals = ['gross_pay' => 0, 'total_deductions' => 0, 'net_pay' => 0];
 
             foreach ($salaries as $salary) {
-                $pay = $salary->calculate($this->pay_period_start);
+                $pay = $salary->calculate($this->pay_period_start, $this);
 
                 $this->payslips()->create([
                     ...$pay,
@@ -100,6 +102,161 @@ class PayrollRun extends Model
                 'employee_count' => $salaries->count(),
             ])->save();
         });
+    }
+
+    /**
+     * The active salaries this run pays.
+     *
+     * @return Collection<int, EmployeeSalary>
+     */
+    private function salaries(): Collection
+    {
+        return EmployeeSalary::query()
+            ->where('is_active', true)
+            ->whereHas('employee', fn ($q) => $q->whereIn('employee_status', ['active', 'probation', 'terminated'])
+                ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', $this->pay_period_end->toDateString())))
+            ->when($this->payroll_frequency === 'one_off', fn ($q) => $q->whereIn('employee_id', $this->entries()->select('employee_id')))
+            ->with(['components', 'employee.terminations', 'employee.resignations', 'employee.taxOpenings'])
+            ->orderBy('employee_id')
+            ->get()
+            ->filter(function (EmployeeSalary $salary) {
+                $lastDay = $salary->employee->lastDay();
+
+                // Entries still pay someone who has already left (a late commission, a final settlement).
+                return $this->entries->contains('employee_id', $salary->employee_id)
+                    || ($lastDay ? $lastDay->gte($this->pay_period_start) : $salary->employee->employee_status !== 'terminated');
+            })
+            ->values();
+    }
+
+    /**
+     * What this period pays someone out of a monthly amount (sen). `employed`: for the days they were employed;
+     * `period`: for the whole period (deductions such as a loan are not cut when someone joins late); `unpaid`: what
+     * their approved unpaid leave takes off.
+     *
+     * A monthly run is one month's pay over the days of its own period; a weekly run is worth its days out of the
+     * calendar month they fall in, rounded so that a month's weeks add up to exactly the month's pay.
+     *
+     * @return array{employed: Closure(int): int, period: Closure(int): int, unpaid: Closure(int): int, unpaid_days: int}
+     */
+    public function shareFor(Employee $employee): array
+    {
+        if ($this->payroll_frequency === 'one_off') {
+            $none = fn (int $monthly): int => 0;
+
+            return ['employed' => $none, 'period' => $none, 'unpaid' => $none, 'unpaid_days' => 0];
+        }
+
+        $start = CarbonImmutable::parse($this->pay_period_start)->startOfDay();
+        $end = CarbonImmutable::parse($this->pay_period_end)->startOfDay();
+        $from = $employee->date_of_joining?->gt($start) ? CarbonImmutable::parse($employee->date_of_joining) : $start;
+        $lastDay = $employee->lastDay();
+        $to = $lastDay?->lt($end) ? $lastDay : $end;
+
+        $monthly = $this->payroll_frequency === 'monthly';
+        $days = (int) $start->diffInDays($end) + 1;
+        $unpaidDays = $from->gt($to) ? 0 : (int) $this->unpaidLeave()->where('employee_id', $employee->id)
+            ->sum(function (LeaveApplication $leave) use ($from, $to, $employee) {
+                $first = $leave->start_date->gt($from) ? $leave->start_date : $from;
+                $last = $leave->end_date->lt($to) ? $leave->end_date : $to;
+
+                return $first->gt($last) ? 0 : LeaveApplication::workingDaysBetween($first, $last, $employee->branch_id);
+            });
+
+        $between = fn (CarbonImmutable $from, CarbonImmutable $to) => function (int $amount) use ($from, $to, $monthly, $days): int {
+            if ($from->gt($to)) {
+                return 0;
+            }
+
+            if ($monthly) {
+                return (int) round($amount * ((int) $from->diffInDays($to) + 1) / $days);
+            }
+
+            $sum = 0;
+            for ($first = $from; $first->lte($to); $first = $first->addMonthNoOverflow()->startOfMonth()) {
+                $last = $first->isSameMonth($to) ? $to->day : $first->daysInMonth;
+                $sum += (int) round($amount * $last / $first->daysInMonth) - (int) round($amount * ($first->day - 1) / $first->daysInMonth);
+            }
+
+            return $sum;
+        };
+
+        return [
+            'employed' => $between($from, $to),
+            'period' => $between($start, $end),
+            'unpaid' => fn (int $amount): int => (int) round($amount * $unpaidDays / ($monthly ? $days : $start->daysInMonth)),
+            'unpaid_days' => $unpaidDays,
+        ];
+    }
+
+    /**
+     * Approved leave of unpaid types touching the period, loaded once per run.
+     *
+     * @return Collection<int, LeaveApplication>
+     */
+    private function unpaidLeave(): Collection
+    {
+        return $this->unpaidLeave ??= LeaveApplication::query()
+            ->where('status', 'approved')
+            ->whereHas('leaveType', fn ($q) => $q->where('is_paid', false))
+            ->whereDate('start_date', '<=', $this->pay_period_end->toDateString())
+            ->whereDate('end_date', '>=', $this->pay_period_start->toDateString())
+            ->get();
+    }
+
+    /**
+     * Another run already paying this period's basic salary; processing both would pay it twice.
+     */
+    public function overlappingRun(): ?self
+    {
+        return $this->payroll_frequency === 'one_off' ? null : static::query()
+            ->whereKeyNot($this->id)
+            ->where('payroll_frequency', '!=', 'one_off')
+            ->where('status', '!=', 'cancelled')
+            ->whereHas('payslips')
+            ->whereDate('pay_period_start', '<=', $this->pay_period_end->toDateString())
+            ->whereDate('pay_period_end', '>=', $this->pay_period_start->toDateString())
+            ->first();
+    }
+
+    /**
+     * People this run leaves out or cannot pay properly, with the reason, for HR to fix before completing it.
+     *
+     * @return list<array{employee_id: int, name: string, reason: string}>
+     */
+    public function notices(): array
+    {
+        $notices = [];
+
+        if ($this->payroll_frequency !== 'one_off') {
+            Employee::query()
+                ->whereIn('employee_status', ['active', 'probation', 'terminated'])
+                ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', $this->pay_period_end->toDateString()))
+                ->whereNotIn('id', $this->payslips()->select('employee_id'))
+                ->with(['user:id,name', 'terminations', 'resignations'])
+                ->addSelect(['has_salary' => EmployeeSalary::query()->selectRaw('count(*)')->whereColumn('employee_id', 'employees.id')->where('is_active', true)])
+                ->get()
+                ->each(function (Employee $employee) use (&$notices) {
+                    $lastDay = $employee->lastDay();
+                    $reason = match (true) {
+                        $lastDay && $lastDay->lt($this->pay_period_start) => null,
+                        ! $lastDay && $employee->employee_status === 'terminated' => 'Terminated without a last day: add the termination or resignation.',
+                        ! $employee->getAttribute('has_salary') => 'No active salary.',
+                        default => 'Not in this run yet: process it again.',
+                    };
+
+                    if ($reason !== null) {
+                        $notices[] = ['employee_id' => $employee->id, 'name' => $employee->user->name, 'reason' => __($reason)];
+                    }
+                });
+        }
+
+        $this->payslips()->where('net_pay', '<', 0)->with('employee.user:id,name')->get()
+            ->each(function (Payslip $payslip) use (&$notices) {
+                $notices[] = ['employee_id' => $payslip->employee_id, 'name' => $payslip->employee->user->name, 'reason' => __('Deductions are more than the pay.')];
+            });
+
+        return $notices;
     }
 
     /**
@@ -123,6 +280,14 @@ class PayrollRun extends Model
             'month' => Carbon::create($year, $month, 1)->format('M'),
             'netPay' => round($cents[$month] / 100, 2),
         ], range(1, 12));
+    }
+
+    /**
+     * @return HasMany<PayrollEntry, $this>
+     */
+    public function entries(): HasMany
+    {
+        return $this->hasMany(PayrollEntry::class);
     }
 
     /**

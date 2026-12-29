@@ -84,8 +84,8 @@ class StatutoryPayrollTest extends TestCase
         $foreign = $run->payslips()->where('employee_id', $foreigner->id)->firstOrFail()->statutory;
         $local = $run->payslips()->where('employee_id', $optedOut->id)->firstOrFail()->statutory;
 
-        // Foreign worker: EPF 2% each rounded up (RM35.02 → RM36), SOCSO Second Category, no EIS, Lindung 24 Jam compulsory.
-        $this->assertSame([3600, 3600, 2, 0, 0], [$foreign['epf_employee'], $foreign['epf_employer'], $foreign['socso_category'], $foreign['socso_employee'], $foreign['eis_employee']]);
+        // Foreign worker: EPF 2% each rounded up (RM35.02 → RM36), SOCSO First Category since July 2024 (RM8.75), no EIS, Lindung 24 Jam compulsory.
+        $this->assertSame([3600, 3600, 1, 875, 0], [$foreign['epf_employee'], $foreign['epf_employer'], $foreign['socso_category'], $foreign['socso_employee'], $foreign['eis_employee']]);
         $this->assertGreaterThan(0, $foreign['skbbk']);
         // A Malaysian who opted out pays no Lindung 24 Jam but still SOCSO and EIS.
         $this->assertSame([0, 1], [$local['skbbk'], $local['socso_category']]);

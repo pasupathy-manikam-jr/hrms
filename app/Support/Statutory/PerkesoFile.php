@@ -48,7 +48,7 @@ class PerkesoFile
                 .self::text((string) self::idNumber($payslip->employee), 12)
                 .self::text(mb_strtoupper($payslip->employee->user->name), 150)
                 .$month
-                .str_pad((string) $statutory['wages'], 14, ' ', STR_PAD_LEFT)
+                .str_pad((string) ($statutory['socso_wages'] ?? $statutory['wages']), 14, ' ', STR_PAD_LEFT)
                 .self::amount($statutory['socso_employer'])
                 .self::amount($statutory['socso_employee'])
                 .self::amount($statutory['eis_employer'])

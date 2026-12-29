@@ -71,6 +71,29 @@ class StatutoryContributionsTest extends TestCase
     /**
      * Each band must start where the one below it ends, otherwise a figure in the table is mistyped.
      */
+    /**
+     * LHDN's MTD specification 2026, Exhibit 5 continued: RM5,500 a month, wife working, 3 children, with a bonus of
+     * RM8,250 in April: RM106.20 on the salary and RM727.50 on the bonus. The example also claims RM600 of other
+     * reliefs (TP1), taken off the earlier pay here because payroll has no TP1 input.
+     */
+    public function test_pcb_on_a_bonus_follows_lhdn_example(): void
+    {
+        $april = fn (int $bonus, int $epf) => Pcb::monthly(2026, 4, 3, 3, true, 1650000 - 60000, 181500, 32820, 550000, 60500, additional: $bonus, additionalEpf: $epf);
+
+        $this->assertSame(10620, $april(0, 0));
+        $this->assertSame(10620 + 72750, $april(825000, 90800));
+        // Non-residents pay 30% of everything.
+        $this->assertSame(300000, Pcb::monthly(2026, 4, 1, 0, false, 0, 0, 0, 500000, 0, additional: 500000));
+    }
+
+    public function test_epf_on_a_bonus_and_by_age(): void
+    {
+        // RM4,000 with a RM4,000 bonus: the employer stays at 13%.
+        $this->assertSame(['employee' => 88000, 'employer' => 104000], Epf::contribution(800000, Epf::CITIZEN, 30, 400000));
+        $this->assertSame(96000, Epf::contribution(800000, Epf::CITIZEN, 30)['employer']);
+        $this->assertSame(['employee' => 0, 'employer' => 0], Epf::contribution(300000, Epf::CITIZEN, 75));
+    }
+
     public function test_pcb_tables_are_continuous_between_bands()
     {
         $rules = (new \ReflectionClassConstant(Pcb::class, 'RULES'))->getValue();

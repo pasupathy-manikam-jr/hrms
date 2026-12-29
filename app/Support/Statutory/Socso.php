@@ -94,7 +94,8 @@ class Socso
 
     /**
      * SOCSO for one month's wages. First Category (employment injury + invalidity) applies below age 60;
-     * Second Category (employment injury only, employer pays) from 60 and for foreign workers.
+     * Second Category (employment injury only, employer pays) from 60. Foreign workers are in the First Category too
+     * since the Invalidity Scheme was extended to them in July 2024.
      * The SKBBK employee share applies from June 2026 unless the employee opted out (foreign workers cannot).
      *
      * @return array{category: int, employer: int, employee: int, skbbk: int}

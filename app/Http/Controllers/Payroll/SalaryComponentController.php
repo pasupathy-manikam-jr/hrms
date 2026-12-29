@@ -70,6 +70,8 @@ class SalaryComponentController extends Controller
             'default_amount' => ['required_if:calculation_type,fixed', 'nullable', 'decimal:0,2', 'min:0', 'max:9999999999999'],
             'percentage_of_basic' => ['required_if:calculation_type,percentage', 'nullable', 'decimal:0,2', 'min:0', 'max:100'],
             'is_taxable' => ['boolean'],
+            'subject_to_epf' => ['boolean'],
+            'subject_to_socso' => ['boolean'],
             'is_mandatory' => ['boolean'],
             'status' => ['required', Rule::in(SalaryComponent::STATUSES)],
         ]);

@@ -20,12 +20,17 @@ class Epf
 
     public const CITIZENSHIPS = [self::CITIZEN, self::PERMANENT_RESIDENT, self::FOREIGNER];
 
+    /** Nobody contributes from this age. */
+    private const LAST_AGE = 75;
+
     /**
+     * @param  int|null  $regularWages  the wages without a bonus: they decide between the 13% and 12% employer rate,
+     *                                  so a bonus that lifts someone over RM5,000 does not lower the employer's share
      * @return array{employee: int, employer: int}
      */
-    public static function contribution(int $wages, string $citizenship, int $age): array
+    public static function contribution(int $wages, string $citizenship, int $age, ?int $regularWages = null): array
     {
-        if ($wages <= 1000) {
+        if ($wages <= 1000 || $age >= self::LAST_AGE) {
             return ['employee' => 0, 'employer' => 0];
         }
 
@@ -34,10 +39,11 @@ class Epf
         }
 
         $low = $wages <= 500000;
+        $lowRate = ($regularWages ?? $wages) <= 500000;
         // [employee %, employer %]: Part A below 60; from 60, Part E (citizens) or Part C (permanent residents).
         [$employeeRate, $employerRate] = match (true) {
-            $age < 60 => [11, $low ? 13 : 12],
-            $citizenship === self::PERMANENT_RESIDENT => [5.5, $low ? 6.5 : 6],
+            $age < 60 => [11, $lowRate ? 13 : 12],
+            $citizenship === self::PERMANENT_RESIDENT => [5.5, $lowRate ? 6.5 : 6],
             default => [0, 4],
         };
 
