@@ -62,6 +62,7 @@ class PayrollEntryController extends Controller
         $warnings = array_filter([
             $result['over_wage_limit'] === [] ? null : __('Overtime not added for people earning above RM4,000, whose contract decides it: :names.', ['names' => implode(', ', $result['over_wage_limit'])]),
             $result['over_hours'] === [] ? null : __('More than 104 overtime hours: :names.', ['names' => implode(', ', $result['over_hours'])]),
+            $result['incomplete'] === [] ? null : __('Half days or days with no attendance, not taken off: :names.', ['names' => implode(', ', $result['incomplete'])]),
         ]);
 
         return $this->toast($warnings === [] ? 'success' : 'warning', implode(' ', [__(':count lines added from attendance.', ['count' => $result['entries']]), ...$warnings]));

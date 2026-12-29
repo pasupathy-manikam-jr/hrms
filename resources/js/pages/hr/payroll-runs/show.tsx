@@ -237,6 +237,15 @@ export default function PayrollRunShow({
                                         </ul>
                                     </div>
                                 )}
+                                {['weekly', 'biweekly'].includes(
+                                    run.payroll_frequency,
+                                ) && (
+                                    <p className="rounded-lg border p-4 text-sm">
+                                        {t(
+                                            'Basic salary is the pay for a full month. This run pays the days of its period out of it.',
+                                        )}
+                                    </p>
+                                )}
                                 <Fields
                                     items={[
                                         ['Title', run.title],

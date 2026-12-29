@@ -103,8 +103,8 @@ class Employee extends Model
     }
 
     /**
-     * Their last day with the company: an approved termination's date or an approved resignation's last working day,
-     * ignoring any from before they (re)joined. Null while nothing is approved.
+     * Their last day with the company: the earlier of an approved termination's date and an approved resignation's last
+     * working day (someone can be dismissed while serving notice), ignoring any from before they (re)joined. Null while nothing is approved.
      */
     public function lastDay(): ?CarbonImmutable
     {
@@ -112,7 +112,7 @@ class Employee extends Model
             ->concat($this->resignations->whereIn('status', ['approved', 'completed'])->pluck('last_working_day'))
             ->filter(fn ($date) => $date && (! $this->date_of_joining || $date->gte($this->date_of_joining)));
 
-        return $dates->isEmpty() ? null : CarbonImmutable::parse($dates->max());
+        return $dates->isEmpty() ? null : CarbonImmutable::parse($dates->min());
     }
 
     /**

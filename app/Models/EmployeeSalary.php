@@ -71,6 +71,7 @@ class EmployeeSalary extends Model
         $lines = ['earning' => [], 'deduction' => []];
         $sums = ['earning' => 0, 'deduction' => 0];
         $unpaid = 0;
+        $reimbursed = 0;
 
         $add = function (string $type, string $name, int $amount) use (&$lines, &$sums) {
             $lines[$type][] = ['name' => $name, 'amount' => Money::format($amount)];
@@ -129,10 +130,12 @@ class EmployeeSalary extends Model
                 $wages['epf_additional'] += $kind['epf'] ? $amount : 0;
             }
 
+            $reimbursed += $entry->kind === 'reimbursement' ? $amount : 0;
             $wages['epf_bonus'] += $entry->kind === 'bonus' ? $amount : 0;
         }
 
-        $statutory = Contributions::for($this->employee, $wages, $month ?? $run->pay_period_start ?? now(), $run);
+        $available = $basic + $sums['earning'] - $reimbursed - $sums['deduction'];
+        $statutory = Contributions::for($this->employee, $wages, $month ?? $run->pay_period_start ?? now(), $run, $available);
 
         foreach (Contributions::deductionLines($statutory) as $name => $amount) {
             $add('deduction', $name, $amount);

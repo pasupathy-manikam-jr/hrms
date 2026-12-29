@@ -48,7 +48,7 @@ class PerkesoFile
                 .self::text((string) self::idNumber($payslip->employee), 12)
                 .self::text(mb_strtoupper($payslip->employee->user->name), 150)
                 .$month
-                .str_pad((string) ($statutory['socso_wages'] ?? $statutory['wages']), 14, ' ', STR_PAD_LEFT)
+                .str_pad((string) $statutory['wages'], 14, ' ', STR_PAD_LEFT)
                 .self::amount($statutory['socso_employer'])
                 .self::amount($statutory['socso_employee'])
                 .self::amount($statutory['eis_employer'])
@@ -59,17 +59,34 @@ class PerkesoFile
     }
 
     /**
-     * Payslips with calculated statutory amounts, in employee order.
+     * One payslip per employee, in employee order, with the month's amounts: contributions are monthly, so the file
+     * adds up the run and the month's completed runs (weekly pay, a one-off bonus).
      *
      * @return Collection<int, Payslip>
      */
     private static function payslips(PayrollRun $run): Collection
     {
-        return $run->payslips()
+        return Payslip::query()
+            ->whereHas('payrollRun', fn ($q) => $q->whereKey($run->id)->orWhere(fn ($q) => $q
+                ->where('status', 'completed')
+                ->whereDate('pay_period_start', '>=', $run->pay_period_start->copy()->startOfMonth()->toDateString())
+                ->whereDate('pay_period_start', '<=', $run->pay_period_start->copy()->endOfMonth()->toDateString())))
             ->whereNotNull('statutory')
             ->with('employee.user:id,name')
-            ->orderBy('employee_id')
-            ->get();
+            ->orderBy('employee_id')->orderBy('id')
+            ->get()
+            ->groupBy('employee_id')
+            ->map(function (Collection $payslips) {
+                $sum = ['wages' => $payslips->sum(fn (Payslip $payslip) => $payslip->statutory['socso_wages'] ?? $payslip->statutory['wages'])];
+
+                foreach (['socso_employer', 'socso_employee', 'eis_employer', 'eis_employee', 'skbbk'] as $key) {
+                    $sum[$key] = $payslips->sum(fn (Payslip $payslip) => $payslip->statutory[$key]);
+                }
+
+                return $payslips->first()->setAttribute('statutory', $sum);
+            })
+            ->filter(fn (Payslip $payslip) => $payslip->statutory['wages'] > 0)
+            ->values();
     }
 
     /**

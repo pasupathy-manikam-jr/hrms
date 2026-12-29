@@ -20,7 +20,7 @@ class Contributions
     private const BASES = ['normal', 'additional', 'epf_wages', 'epf_additional', 'epf_bonus', 'socso_wages'];
 
     /** What has already been taken in the month's earlier runs. */
-    private const TAKEN = ['epf_employee', 'epf_employer', 'socso_employee', 'socso_employer', 'skbbk', 'eis_employee', 'eis_employer', 'pcb'];
+    private const TAKEN = ['epf_employee', 'epf_employer', 'socso_employee', 'socso_employer', 'skbbk', 'eis_employee', 'eis_employer', 'pcb', 'zakat', 'cp38'];
 
     /**
      * The amounts for one payslip. Contributions are monthly: a second run in the same month (weekly pay, a one-off
@@ -28,12 +28,13 @@ class Contributions
      *
      * In $wages, all in sen: `normal` and `additional` are this payslip's taxable remuneration by LHDN's two kinds;
      * `epf_wages` and `socso_wages` are what EPF and SOCSO / EIS apply to; `epf_additional` and `epf_bonus` are the
-     * parts of epf_wages that are additional remuneration and a bonus.
+     * parts of epf_wages that are additional remuneration and a bonus. $available is the pay left for deductions:
+     * zakat and CP38 are taken only as far as it goes, the rest in the month's later runs (`short` is what is left).
      *
      * @param  array{normal: int, additional: int, epf_wages: int, epf_additional: int, epf_bonus: int, socso_wages: int}  $wages
-     * @return array{wages: int, normal: int, additional: int, epf_wages: int, epf_additional: int, epf_bonus: int, socso_wages: int, epf_employee: int, epf_employer: int, socso_employee: int, socso_employer: int, skbbk: int, eis_employee: int, eis_employer: int, pcb: int, socso_category: int, pcb_category: int, zakat: int, cp38: int}
+     * @return array{wages: int, normal: int, additional: int, epf_wages: int, epf_additional: int, epf_bonus: int, socso_wages: int, epf_employee: int, epf_employer: int, socso_employee: int, socso_employer: int, skbbk: int, eis_employee: int, eis_employer: int, pcb: int, socso_category: int, pcb_category: int, zakat: int, cp38: int, short: int}
      */
-    public static function for(Employee $employee, array $wages, CarbonInterface $month, ?PayrollRun $run = null): array
+    public static function for(Employee $employee, array $wages, CarbonInterface $month, ?PayrollRun $run = null, int $available = PHP_INT_MAX): array
     {
         $month = $month->copy()->startOfMonth();
         $citizenship = self::citizenship($employee);
@@ -51,18 +52,21 @@ class Contributions
         $eis = ! $foreigner && $age < 60 && ($age >= 18 || ! $employee->date_of_birth) ? Socso::eis($total['socso_wages']) : 0;
 
         $category = self::taxCategory($employee);
-        // Zakat and CP38 are monthly amounts, taken in the month's first run.
-        $zakatThisMonth = Money::toCents($employee->zakat_monthly);
-        $cp38 = $employee->cp38_until && $employee->cp38_until->gte($month) ? Money::toCents($employee->cp38_monthly) : 0;
-        $firstRun = $before['payslips'] === 0;
+        $left = fn (int $amount, string $key) => max(0, $amount - $before[$key]);
+        $available -= $left($epf['employee'], 'epf_employee') + $left($socso['employee'], 'socso_employee')
+            + $left($socso['skbbk'], 'skbbk') + $left($eis, 'eis_employee');
 
-        $pcb = Pcb::monthly(
+        // Zakat and CP38 are monthly amounts.
+        $zakatDue = $left(Money::toCents($employee->zakat_monthly), 'zakat');
+        $zakat = max(0, min($zakatDue, $available));
+        $pcb = $left(Pcb::monthly(
             $month->year, $month->month, $category, (int) $employee->tax_children, (bool) $employee->tax_resident,
             $earlier['wages'], $earlier['epf'], $earlier['pcb'], $total['normal'], $epfOnNormal,
-            zakatToDate: $earlier['zakat'], zakat: $zakatThisMonth,
+            zakatToDate: $earlier['zakat'], zakat: $before['zakat'] + $zakat,
             additional: $total['additional'], additionalEpf: $epf['employee'] - $epfOnNormal,
-        );
-        $left = fn (int $amount, string $key) => max(0, $amount - $before[$key]);
+        ), 'pcb');
+        $cp38Due = $left($employee->cp38_until && $employee->cp38_until->gte($month) ? Money::toCents($employee->cp38_monthly) : 0, 'cp38');
+        $cp38 = max(0, min($cp38Due, $available - $zakat - $pcb));
 
         return [
             'wages' => $wages['normal'] + $wages['additional'],
@@ -74,11 +78,12 @@ class Contributions
             'skbbk' => $left($socso['skbbk'], 'skbbk'),
             'eis_employee' => $left($eis, 'eis_employee'),
             'eis_employer' => $left($eis, 'eis_employer'),
-            'pcb' => $left($pcb, 'pcb'),
+            'pcb' => $pcb,
             'socso_category' => $socso['category'],
             'pcb_category' => $category,
-            'zakat' => $firstRun ? $zakatThisMonth : 0,
-            'cp38' => $firstRun ? $cp38 : 0,
+            'zakat' => $zakat,
+            'cp38' => $cp38,
+            'short' => $zakatDue - $zakat + $cp38Due - $cp38,
         ];
     }
 
@@ -123,7 +128,7 @@ class Contributions
 
     /**
      * `year`: pay, employee EPF, PCB and zakat of the earlier months of the year, with any opening balance.
-     * `month`: the bases and deductions of this month's earlier runs.
+     * `month`: the bases and deductions of this month's other runs that are completed or come before this one.
      *
      * @return array{year: array{wages: int, epf: int, pcb: int, zakat: int}, month: array<string, int>}
      */
@@ -144,7 +149,7 @@ class Contributions
             ->where('payroll_runs.status', '!=', 'cancelled')
             ->whereDate('payroll_runs.pay_period_start', '>=', $month->copy()->startOfYear()->toDateString())
             ->whereDate('payroll_runs.pay_period_start', '<=', $month->copy()->endOfMonth()->toDateString())
-            ->get(['payslips.gross_pay', 'payslips.statutory', 'payroll_runs.id as run_id', 'payroll_runs.pay_period_start as run_start']);
+            ->get(['payslips.gross_pay', 'payslips.statutory', 'payroll_runs.id as run_id', 'payroll_runs.status as run_status', 'payroll_runs.pay_period_start as run_start']);
 
         foreach ($payslips as $payslip) {
             $statutory = $payslip->statutory ?? [];
@@ -156,7 +161,8 @@ class Contributions
                 $year['epf'] += $statutory['epf_employee'] ?? 0;
                 $year['pcb'] += $statutory['pcb'] ?? 0;
                 $year['zakat'] += $statutory['zakat'] ?? 0;
-            } elseif ($run && [$start, (int) $payslip->getAttribute('run_id')] < [$run->pay_period_start->toDateString(), $run->id]) {
+            } elseif ($run && (int) $payslip->getAttribute('run_id') !== $run->id && ($payslip->getAttribute('run_status') === 'completed'
+                || [$start, (int) $payslip->getAttribute('run_id')] < [$run->pay_period_start->toDateString(), $run->id])) {
                 $thisMonth['payslips']++;
                 // Payslips from before the bases were kept separately contributed on all their taxable pay.
                 $statutory += ['normal' => $wages, 'epf_wages' => $wages, 'socso_wages' => $wages];

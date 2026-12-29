@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\Money;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Closure;
 use Database\Factories\PayrollRunFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -155,13 +156,13 @@ class PayrollRun extends Model
 
         $monthly = $this->payroll_frequency === 'monthly';
         $days = (int) $start->diffInDays($end) + 1;
-        $unpaidDays = $from->gt($to) ? 0 : (int) $this->unpaidLeave()->where('employee_id', $employee->id)
-            ->sum(function (LeaveApplication $leave) use ($from, $to, $employee) {
-                $first = $leave->start_date->gt($from) ? $leave->start_date : $from;
-                $last = $leave->end_date->lt($to) ? $leave->end_date : $to;
-
-                return $first->gt($last) ? 0 : LeaveApplication::workingDaysBetween($first, $last, $employee->branch_id);
-            });
+        // Every calendar day of the leave counts, as every calendar day of work is paid (s18A).
+        $unpaidDays = [];
+        foreach ($this->unpaidLeave()->where('employee_id', $employee->id) as $leave) {
+            for ($day = $leave->start_date->gt($from) ? CarbonImmutable::parse($leave->start_date) : $from; $day->lte($leave->end_date) && $day->lte($to); $day = $day->addDay()) {
+                $unpaidDays[$day->toDateString()] = $day;
+            }
+        }
 
         $between = fn (CarbonImmutable $from, CarbonImmutable $to) => function (int $amount) use ($from, $to, $monthly, $days): int {
             if ($from->gt($to)) {
@@ -184,9 +185,54 @@ class PayrollRun extends Model
         return [
             'employed' => $between($from, $to),
             'period' => $between($start, $end),
-            'unpaid' => fn (int $amount): int => (int) round($amount * $unpaidDays / ($monthly ? $days : $start->daysInMonth)),
-            'unpaid_days' => $unpaidDays,
+            'unpaid' => fn (int $amount): int => $this->payForDays($amount, $unpaidDays),
+            'unpaid_days' => count($unpaidDays),
         ];
+    }
+
+    /**
+     * What these days are worth out of a monthly amount (sen): over this period's days in a monthly run, over each
+     * day's own month in a weekly one.
+     *
+     * @param  array<CarbonInterface>  $days
+     */
+    public function payForDays(int $monthly, array $days): int
+    {
+        $period = (int) $this->pay_period_start->diffInDays($this->pay_period_end) + 1;
+        $share = 0.0;
+
+        foreach ($days as $day) {
+            $share += $monthly / ($this->payroll_frequency === 'monthly' ? $period : $day->daysInMonth);
+        }
+
+        return (int) round($share);
+    }
+
+    /**
+     * Whether processing the run again would change it: an entry, salary, leave or employee detail, or another run
+     * of the month, has changed since.
+     */
+    public function isOutOfDate(): bool
+    {
+        $this->load('entries');
+        $payslips = $this->payslips()->get()->keyBy('employee_id');
+        $salaries = $this->salaries();
+
+        return $payslips->count() !== $salaries->count() || $salaries->contains(function (EmployeeSalary $salary) use ($payslips) {
+            $payslip = $payslips->get($salary->employee_id);
+            $pay = $salary->calculate($this->pay_period_start, $this);
+
+            return ! $payslip || collect($pay)->contains(fn ($value, $key) => $payslip->getAttribute($key) != $value);
+        });
+    }
+
+    /**
+     * Remove the payslips, so the run has to be processed again before it can be completed.
+     */
+    public function clearPayslips(): void
+    {
+        $this->payslips()->delete();
+        $this->forceFill(['total_gross_pay' => 0, 'total_deductions' => 0, 'total_net_pay' => 0, 'employee_count' => 0])->save();
     }
 
     /**
@@ -251,6 +297,39 @@ class PayrollRun extends Model
                     }
                 });
         }
+
+        // Extra pay for someone this run cannot pay (inactive, or their salary was switched off).
+        $this->entries()->whereNotIn('employee_id', [...$this->payslips()->pluck('employee_id'), ...array_column($notices, 'employee_id')])
+            ->with('employee.user:id,name')->get()->unique('employee_id')
+            ->each(function (PayrollEntry $entry) use (&$notices) {
+                $notices[] = ['employee_id' => $entry->employee_id, 'name' => $entry->employee->user->name, 'reason' => __('Has extra pay or a deduction in this run but no payslip: check their status and salary, then process it again.')];
+            });
+
+        $this->entries()->where('kind', 'absence')->where('from_attendance', true)->with('employee.user:id,name')->get()
+            ->filter(fn (PayrollEntry $entry) => LeaveApplication::query()->where('employee_id', $entry->employee_id)->where('status', 'approved')
+                ->where('updated_at', '>', $entry->created_at)
+                ->whereDate('start_date', '<=', $this->pay_period_end->toDateString())->whereDate('end_date', '>=', $this->pay_period_start->toDateString())
+                ->exists())
+            ->each(function (PayrollEntry $entry) use (&$notices) {
+                $notices[] = ['employee_id' => $entry->employee_id, 'name' => $entry->employee->user->name, 'reason' => __('Leave was approved after the absence was taken from attendance: get it from attendance again.')];
+            });
+
+        // Someone who left in this period and has since come back with a new joining date.
+        $left = fn ($q, string $column) => $q->whereDate($column, '>=', $this->pay_period_start->toDateString())->whereColumn($column, '<', 'employees.date_of_joining');
+        Employee::query()->whereDate('date_of_joining', '>', $this->pay_period_end->toDateString())
+            ->where(fn ($q) => $q
+                ->whereHas('terminations', fn ($q) => $left($q->whereIn('status', ['in progress', 'completed']), 'termination_date'))
+                ->orWhereHas('resignations', fn ($q) => $left($q->whereIn('status', ['approved', 'completed']), 'last_working_day')))
+            ->with('user:id,name')->get()
+            ->each(function (Employee $employee) use (&$notices) {
+                $notices[] = ['employee_id' => $employee->id, 'name' => $employee->user->name, 'reason' => __('Left and rejoined later, so this run leaves them out: pay the earlier days in a one-off run.')];
+            });
+
+        $this->payslips()->with('employee.user:id,name')->get()
+            ->filter(fn (Payslip $payslip) => ($payslip->statutory['short'] ?? 0) > 0)
+            ->each(function (Payslip $payslip) use (&$notices) {
+                $notices[] = ['employee_id' => $payslip->employee_id, 'name' => $payslip->employee->user->name, 'reason' => __('The pay does not cover RM:amount of zakat or CP38.', ['amount' => Money::format($payslip->statutory['short'])])];
+            });
 
         $this->payslips()->where('net_pay', '<', 0)->with('employee.user:id,name')->get()
             ->each(function (Payslip $payslip) use (&$notices) {

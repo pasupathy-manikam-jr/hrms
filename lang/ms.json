@@ -2336,5 +2336,14 @@
     "Unused leave pay": "Bayaran cuti tidak digunakan",
     "Year-to-date figures saved.": "Angka tahun setakat ini disimpan.",
     "Zakat so far": "Zakat setakat ini",
-    "Left on :date but still marked :status: correct the leaving record or the status.": "Berhenti pada :date tetapi masih bertanda :status: betulkan rekod berhenti atau statusnya."
+    "Left on :date but still marked :status: correct the leaving record or the status.": "Berhenti pada :date tetapi masih bertanda :status: betulkan rekod berhenti atau statusnya.",
+    "Basic salary is the pay for a full month. This run pays the days of its period out of it.": "Gaji pokok ialah gaji untuk sebulan penuh. Larian ini membayar mengikut hari dalam tempohnya.",
+    "\":title\" already paid this period. To pay someone it missed, create a one-off run and add the amount as arrears.": "\":title\" sudah membayar tempoh ini. Untuk membayar pekerja yang tertinggal, cipta larian sekali sahaja dan tambah jumlahnya sebagai tunggakan.",
+    "A monthly run pays a full month, so its period must be one month long. This one has :days days.": "Larian bulanan membayar gaji sebulan penuh, jadi tempohnya mestilah sebulan. Larian ini mempunyai :days hari.",
+    "Something changed since this run was processed. Process it again, check it, then complete it.": "Terdapat perubahan sejak larian ini diproses. Proses semula, semak, kemudian lengkapkannya.",
+    "Half days or days with no attendance, not taken off: :names.": "Separuh hari atau hari tanpa rekod kehadiran, tidak ditolak: :names.",
+    "Has extra pay or a deduction in this run but no payslip: check their status and salary, then process it again.": "Mempunyai bayaran tambahan atau potongan dalam larian ini tetapi tiada slip gaji: semak status dan gajinya, kemudian proses semula.",
+    "Left and rejoined later, so this run leaves them out: pay the earlier days in a one-off run.": "Berhenti dan menyertai semula kemudian, jadi larian ini tidak membayarnya: bayar hari terdahulu dalam larian sekali sahaja.",
+    "The pay does not cover RM:amount of zakat or CP38.": "Gaji tidak mencukupi untuk RM:amount zakat atau CP38.",
+    "Leave was approved after the absence was taken from attendance: get it from attendance again.": "Cuti diluluskan selepas ketidakhadiran diambil daripada rekod kehadiran: ambil semula daripada kehadiran."
 }

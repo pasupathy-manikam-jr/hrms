@@ -178,6 +178,8 @@ class PayrollRunController extends Controller
             $input = collect(self::CSV_COLUMNS)->mapWithKeys(fn ($field, $header) => [$field => ($row[Str::snake($header)] ?? '') ?: null])->all();
             $input['payroll_frequency'] = str_replace(['-', ' '], '', mb_strtolower((string) $input['payroll_frequency'])) ?: 'monthly';
 
+            $input['payroll_frequency'] = $input['payroll_frequency'] === 'oneoff' ? 'one_off' : $input['payroll_frequency'];
+
             $validator = Validator::make($input, $this->rules());
 
             if ($validator->fails()) {
@@ -210,7 +212,14 @@ class PayrollRunController extends Controller
             return $this->locked();
         }
 
-        $payrollRun->update($this->validated($request));
+        $payrollRun->fill($this->validated($request));
+
+        // Payslips for other dates are no longer this run's.
+        if ($payrollRun->isDirty(['payroll_frequency', 'pay_period_start', 'pay_period_end'])) {
+            $payrollRun->clearPayslips();
+        }
+
+        $payrollRun->save();
 
         return $this->done(__('Payroll run updated successfully.'));
     }
@@ -222,7 +231,15 @@ class PayrollRunController extends Controller
         }
 
         if ($other = $payrollRun->overlappingRun()) {
-            return $this->toast('error', __('":title" already pays part of this period. Delete it or change the dates first.', ['title' => $other->title]));
+            return $this->toast('error', $other->isLocked()
+                ? __('":title" already paid this period. To pay someone it missed, create a one-off run and add the amount as arrears.', ['title' => $other->title])
+                : __('":title" already pays part of this period. Delete it or change the dates first.', ['title' => $other->title]));
+        }
+
+        $days = (int) $payrollRun->pay_period_start->diffInDays($payrollRun->pay_period_end) + 1;
+
+        if ($payrollRun->payroll_frequency === 'monthly' && ($days < 28 || $days > 31)) {
+            return $this->toast('error', __('A monthly run pays a full month, so its period must be one month long. This one has :days days.', ['days' => $days]));
         }
 
         $payrollRun->process();
@@ -238,6 +255,10 @@ class PayrollRunController extends Controller
 
         if (! $payrollRun->payslips()->exists()) {
             return $this->toast('error', __('Process the payroll run before completing it.'));
+        }
+
+        if ($payrollRun->overlappingRun() || $payrollRun->isOutOfDate()) {
+            return $this->toast('error', __('Something changed since this run was processed. Process it again, check it, then complete it.'));
         }
 
         if ($payrollRun->payslips()->where('net_pay', '<', 0)->exists()) {

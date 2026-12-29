@@ -12,8 +12,10 @@ use App\Models\PayrollRun;
 use App\Models\Payslip;
 use App\Models\Resignation;
 use App\Models\SalaryComponent;
+use App\Models\Setting;
 use App\Models\Termination;
 use App\Support\Statutory\EaForm;
+use App\Support\Statutory\PerkesoFile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -267,5 +269,111 @@ class PayrollCalculationTest extends TestCase
 
         $statutory = $this->pay($this->makeRun('2026-07-01'), $employee)->statutory;
         $this->assertSame([320000, 300000, 300000], [$statutory['wages'], $statutory['epf_wages'], $statutory['socso_wages']]);
+    }
+
+    /**
+     * A bonus run completed before the month's monthly run: deductions still add up to one month's.
+     */
+    public function test_a_bonus_run_paid_before_the_monthly_run_counts(): void
+    {
+        $employee = $this->employee('6000.00', ['zakat_monthly' => '100.00', 'cp38_monthly' => '200.00', 'cp38_until' => '2026-12-31']);
+        $run = $this->makeRun('2026-12-01');
+        $run->entries()->create(['employee_id' => $employee->id, 'kind' => 'bonus', 'amount' => '12000.00']);
+        $expected = $this->pay($run, $employee)->statutory;
+        $run->delete();
+
+        $bonusRun = $this->makeRun('2026-12-10', '2026-12-10', 'one_off');
+        $bonusRun->entries()->create(['employee_id' => $employee->id, 'kind' => 'bonus', 'amount' => '12000.00']);
+        $bonus = $this->pay($bonusRun, $employee)->statutory;
+        $bonusRun->forceFill(['status' => 'completed'])->save();
+        $salary = $this->pay($this->makeRun('2026-12-01'), $employee)->statutory;
+
+        foreach (['epf_employee', 'epf_employer', 'socso_employee', 'socso_employer', 'skbbk', 'eis_employee', 'pcb', 'zakat', 'cp38'] as $key) {
+            $this->assertSame($expected[$key], $bonus[$key] + $salary[$key], $key);
+        }
+    }
+
+    public function test_a_whole_month_away_without_pay_is_paid_nothing(): void
+    {
+        $onLeave = $this->employee('3100.00');
+        $absent = $this->employee('3100.00');
+        LeaveApplication::factory()->create(['employee_id' => $onLeave->id, 'leave_type_id' => LeaveType::factory()->create(['is_paid' => false])->id, 'start_date' => '2026-07-01', 'end_date' => '2026-07-31', 'total_days' => 23, 'status' => 'approved']);
+        for ($day = now()->parse('2026-07-01'); $day->month === 7; $day = $day->addDay()) {
+            if ($day->isWeekday()) {
+                AttendanceRecord::factory()->create(['employee_id' => $absent->id, 'date' => $day->toDateString(), 'status' => 'absent', 'total_hours' => 0, 'overtime_hours' => 0]);
+            }
+        }
+        $run = $this->makeRun('2026-07-01');
+        $this->actingAs($this->userWithRole())->post(route('hr.payroll-runs.entries.attendance', $run));
+
+        $this->assertSame('0.00', $this->pay($run, $onLeave)->gross_pay);
+        $this->assertSame('0.00', $this->pay($run, $absent)->gross_pay);
+    }
+
+    /**
+     * Dismissed on the 10th while serving notice to the 31st; absent marks after the last day take nothing off.
+     */
+    public function test_the_earlier_last_day_counts_and_later_absences_do_not(): void
+    {
+        $employee = $this->employee('3100.00', ['employee_status' => 'terminated']);
+        Resignation::factory()->create(['employee_id' => $employee->id, 'last_working_day' => '2026-07-31', 'status' => 'approved']);
+        Termination::factory()->create(['employee_id' => $employee->id, 'termination_date' => '2026-07-10', 'status' => 'completed']);
+        AttendanceRecord::factory()->create(['employee_id' => $employee->id, 'date' => '2026-07-13', 'status' => 'absent', 'total_hours' => 0, 'overtime_hours' => 0]);
+        $run = $this->makeRun('2026-07-01');
+        $this->actingAs($this->userWithRole())->post(route('hr.payroll-runs.entries.attendance', $run));
+
+        $this->assertSame('1000.00', $this->pay($run, $employee)->gross_pay);
+    }
+
+    public function test_a_run_changed_after_processing_must_be_processed_again(): void
+    {
+        $employee = $this->employee('3000.00');
+        $run = $this->makeRun('2026-07-01');
+        $this->actingAs($this->userWithRole());
+        $complete = fn () => $this->post(route('hr.payroll-runs.complete', $run))->getSession()->get('inertia.flash_data.toast.type');
+
+        $this->post(route('hr.payroll-runs.process', $run));
+        $run->entries()->create(['employee_id' => $employee->id, 'kind' => 'bonus', 'amount' => '1000.00']);
+        $this->assertSame('error', $complete());
+
+        // New dates drop the old month's payslips.
+        $this->post(route('hr.payroll-runs.process', $run));
+        $this->put(route('hr.payroll-runs.update', $run), ['title' => 'August', 'payroll_frequency' => 'monthly', 'pay_period_start' => '2026-08-01', 'pay_period_end' => '2026-08-31', 'pay_date' => '2026-08-31']);
+        $this->assertSame([0, 0], [$run->payslips()->count(), $run->fresh()->employee_count]);
+
+        $this->post(route('hr.payroll-runs.process', $run));
+        $this->assertSame('success', $complete());
+
+        // Half a month cannot be a monthly run.
+        $half = $this->makeRun('2026-09-01', '2026-09-15');
+        $this->post(route('hr.payroll-runs.process', $half));
+        $this->assertSame(0, $half->payslips()->count());
+    }
+
+    public function test_zakat_and_cp38_stop_at_the_pay_available(): void
+    {
+        $employee = $this->employee('3000.00', ['zakat_monthly' => '50.00', 'cp38_monthly' => '500.00', 'cp38_until' => '2026-12-31']);
+        $run = $this->makeRun('2026-07-01', frequency: 'one_off');
+        $run->entries()->create(['employee_id' => $employee->id, 'kind' => 'bonus', 'amount' => '200.00']);
+
+        // RM200 less RM22 EPF leaves RM178: RM50 zakat, RM128 of the CP38 and RM372 for the month's next run.
+        $payslip = $this->pay($run, $employee);
+        $this->assertSame(['0.00', 5000, 12800, 37200], [$payslip->net_pay, $payslip->statutory['zakat'], $payslip->statutory['cp38'], $payslip->statutory['short']]);
+        $this->assertStringContainsString('RM372.00', $run->notices()[0]['reason']);
+    }
+
+    public function test_the_perkeso_file_adds_up_the_months_runs(): void
+    {
+        Setting::put(['employerSocsoCode' => 'E1300001111G']);
+        $employee = $this->employee('5000.00', ['id_number' => '900501-14-5678']);
+        $this->pay($this->makeRun('2026-09-01', '2026-09-15', 'biweekly'), $employee);
+        PayrollRun::query()->update(['status' => 'completed']);
+        $second = $this->makeRun('2026-09-16', '2026-09-30', 'biweekly');
+        $this->pay($second, $employee);
+
+        $lines = explode("\r\n", rtrim(PerkesoFile::contents($second)));
+        $this->assertCount(1, $lines);
+        // RM5,000: SOCSO 86.65 / 24.75, EIS 9.90 each, Lindung 24 Jam 37.15.
+        $this->assertStringContainsString('092026        500000  8665  2475  0990  0990  3715', $lines[0]);
     }
 }

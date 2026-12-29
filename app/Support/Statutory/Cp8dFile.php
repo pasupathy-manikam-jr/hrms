@@ -3,6 +3,7 @@
 namespace App\Support\Statutory;
 
 use App\Models\Employee;
+use App\Models\EmployeeTaxOpening;
 use App\Models\Payslip;
 use App\Models\Resignation;
 use App\Models\Termination;
@@ -93,15 +94,17 @@ class Cp8dFile
     }
 
     /**
-     * Employees with a completed payslip paid that year, by name.
+     * Employees paid that year, by payslip or before payroll moved here, by name.
      *
      * @return Collection<int, Employee>
      */
     private static function employees(int $year): Collection
     {
         return Employee::query()
-            ->whereIn('id', Payslip::query()->select('employee_id')
-                ->whereHas('payrollRun', fn ($run) => $run->where('status', 'completed')->whereYear('pay_date', $year)))
+            ->where(fn ($q) => $q
+                ->whereIn('id', Payslip::query()->select('employee_id')
+                    ->whereHas('payrollRun', fn ($run) => $run->where('status', 'completed')->whereYear('pay_date', $year)))
+                ->orWhereIn('id', EmployeeTaxOpening::query()->select('employee_id')->where('year', $year)->where('previous_employer', false)))
             ->with('user:id,name')
             ->get()
             ->sortBy(fn (Employee $employee) => $employee->user->name)

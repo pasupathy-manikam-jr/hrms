@@ -76,6 +76,10 @@ class SalaryComponentController extends Controller
             'status' => ['required', Rule::in(SalaryComponent::STATUSES)],
         ]);
 
+        // Without the separate flags, taxable pay counts for EPF and SOCSO too, as it always has.
+        $data['subject_to_epf'] ??= $data['is_taxable'] ?? false;
+        $data['subject_to_socso'] ??= $data['is_taxable'] ?? false;
+
         // Keep only the figure the calculation type uses.
         return $data['calculation_type'] === 'fixed'
             ? [...$data, 'percentage_of_basic' => null]
